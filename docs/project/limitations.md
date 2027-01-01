@@ -1,6 +1,6 @@
 # Known limitations
 
-The same categories are used in the other TBCCL projects' limitation pages. Core transport limits (TCP only, no direct CUDA-to-Metal DMA, no RDMA, no encryption) are in the [TBCCL limitations](https://tbccl.tensorsofthewall.com/en/latest/project/limitations.html).
+The same categories are used in the other BoltCCL projects' limitation pages. Core transport limits (TCP as the ordinary transport, an experimental two-rank native RDMA transport only where the Thunderbolt-RDMA driver is activated, no direct CUDA-to-Metal DMA, no encryption) are in the [BoltCCL limitations](https://boltccl.tensorsofthewall.com/en/latest/project/limitations.html).
 
 ## Unsupported
 
@@ -28,7 +28,7 @@ The same categories are used in the other TBCCL projects' limitation pages. Core
 
 | Issue | Detail |
 |---|---|
-| PyTorch MPS thread safety | PyTorch's `torch.mps.synchronize()` is not safe to call from two threads while one computes on MPS (a Metal assertion fires; it reproduces without TBCCL). Submit TBCCL operations on MPS tensors from one thread, and use CPU tensors for background side traffic |
+| PyTorch MPS thread safety | PyTorch's `torch.mps.synchronize()` is not safe to call from two threads while one computes on MPS (a Metal assertion fires; it reproduces without BoltCCL). Submit BoltCCL operations on MPS tensors from one thread, and use CPU tensors for background side traffic |
 | No c10d kernels for MPS in PyTorch 2.13 | `import torch_tbccl` registers the supported operators for MPS itself, gated on the torch version and operator schemas |
 
 ## Performance

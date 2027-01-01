@@ -1,10 +1,10 @@
-# Contributing to torch-tbccl
+# Contributing to torch-boltccl
 
 Thank you for contributing. This document describes how to set up, test and submit changes. Technical rules for the code base are in `AGENTS.md`.
 
 ## Development setup
 
-You need Python 3.13, PyTorch 2.13.x (the tested tuple), a C++17 toolchain and an installed TBCCL package with wire protocol >= 4 (`TBCCL_ROOT`). Use `uv` for environments.
+You need Python 3.13, PyTorch 2.13.x (the tested tuple), a C++17 toolchain and an installed BoltCCL package with wire protocol >= 4 (`TBCCL_ROOT`). Use `uv` for environments.
 
 ## Building and testing
 
@@ -55,7 +55,7 @@ User-visible changes update the relevant documentation (`README.md` and `docs/`)
 
 - **Tested tuple:** one PyTorch minor series, one CPython version and one libtbccl C ABI / wire protocol combination (see `README.md` and `torch_tbccl/_version.py`). Extending it needs validation evidence.
 - **Supported surface:** the supported operations are a tested contract (`tests/test_capability_matrix.py`). Unsupported operations must keep raising a clear error.
-- **TBCCL changes:** generic defects are fixed in the TBCCL repository, never worked around here.
+- **BoltCCL changes:** generic defects are fixed in the BoltCCL repository, never worked around here.
 
 ## AI-assisted contributions
 
@@ -70,7 +70,7 @@ and use `AI-Validated-By: <tool>` only when the tool itself ran and recorded the
 
 ## License of contributions
 
-torch-tbccl is licensed under the Apache License, Version 2.0. By submitting a contribution you agree that it is licensed under the same terms (Apache-2.0, section 5), and you confirm that you have the right to submit it. Do not submit code you did not write unless its license is compatible with Apache-2.0 and you say where it came from.
+torch-boltccl is licensed under the Apache License, Version 2.0. By submitting a contribution you agree that it is licensed under the same terms (Apache-2.0, section 5), and you confirm that you have the right to submit it. Do not submit code you did not write unless its license is compatible with Apache-2.0 and you say where it came from.
 
 ## Reporting problems
 

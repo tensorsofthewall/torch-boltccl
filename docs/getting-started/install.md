@@ -1,6 +1,6 @@
-# Installing torch-tbccl
+# Installing torch-boltccl
 
-torch-tbccl is distributed as a platform wheel that contains its own statically linked TBCCL runtime. Install the matching PyTorch first, then the wheel. You do not build or install TBCCL yourself to use the wheel; [building from source](#build-from-source) is for developers.
+torch-boltccl is distributed as a platform wheel that contains its own statically linked BoltCCL runtime. Install the matching PyTorch first, then the wheel. You do not build or install BoltCCL yourself to use the wheel; [building from source](#build-from-source) is for developers.
 
 ## Which commands do I run?
 
@@ -8,10 +8,10 @@ torch-tbccl is distributed as a platform wheel that contains its own statically 
 |---|---|---|
 | Linux x86-64, with or without a GPU | the **Linux** commands: Python 3.13, `torch==2.13.0` from the CUDA 13 index (`--torch-backend cu130`), then the `manylinux` wheel | install a CPU-only PyTorch: the extension needs `libtorch_cuda.so` to import, even with no GPU |
 | Apple-silicon Mac | the **macOS** commands: Python 3.13, `torch==2.13.0` from PyPI, then the `macosx_14_0_arm64` wheel | use an Intel Mac or an older macOS |
-| two machines (Linux and Mac) | each machine's own commands, **the same torch-tbccl version on both** | mix wheel versions: ranks with different wire protocols cannot connect |
+| two machines (Linux and Mac) | each machine's own commands, **the same torch-boltccl version on both** | mix wheel versions: ranks with different wire protocols cannot connect |
 | any other platform or PyTorch | [build from source](#build-from-source) (a developer path, not validated by the release) | |
 
-The wheel already contains TBCCL. You never install a TBCCL release archive to use it.
+The wheel already contains BoltCCL. You never install a BoltCCL release archive to use it.
 
 ## Requirements
 
@@ -30,11 +30,11 @@ The compiled extension is tied to the torch minor series it was built with: `imp
 
 ## Before you start: uv and Python
 
-The commands below use [uv](https://docs.astral.sh/uv/) to create the environment. If `uv --version` fails, install it (macOS and Linux): `curl -LsSf https://astral.sh/uv/install.sh | sh`, then open a new terminal. Use uv 0.13.4 or later, pip 26.2.2 or later and certifi 2026.10.19 or later (the October 2026 emSign CA removal; see the [security policy](https://tbccl.tensorsofthewall.com/en/latest/project/security-policy.html)). The wheel contains no CA bundle. You do not need to install Python 3.13 yourself: `uv venv --python 3.13` downloads a suitable interpreter if the machine has none. Run the commands in the directory where you want the environment (`.venv` is created there); use the same layout on both machines of a two-machine job.
+The commands below use [uv](https://docs.astral.sh/uv/) to create the environment. If `uv --version` fails, install it (macOS and Linux): `curl -LsSf https://astral.sh/uv/install.sh | sh`, then open a new terminal. Use uv 0.13.4 or later, pip 26.2.2 or later and certifi 2026.10.19 or later (the October 2026 emSign CA removal; see the [security policy](https://boltccl.tensorsofthewall.com/en/latest/project/security-policy.html)). The wheel contains no CA bundle. You do not need to install Python 3.13 yourself: `uv venv --python 3.13` downloads a suitable interpreter if the machine has none. Run the commands in the directory where you want the environment (`.venv` is created there); use the same layout on both machines of a two-machine job.
 
 ## Install the wheel
 
-The 0.3.1 wheels are attached to the GitHub release [`v0.3.1`](https://github.com/tensorsofthewall/torch-tbccl/releases/tag/v0.3.1). They are not published on PyPI or TestPyPI. Verify the download against `SHA256SUMS` from the same release if you like.
+The 0.4.0 wheels are attached to the GitHub release [`v0.4.0`](https://github.com/tensorsofthewall/torch-boltccl/releases/tag/v0.4.0). They are not published on PyPI or TestPyPI. Verify the download against `SHA256SUMS` from the same release if you like.
 
 Every command names the environment (`.venv/bin/python`), so nothing needs to be activated, and several environments can coexist on one machine without ambiguity.
 
@@ -43,7 +43,7 @@ Every command names the environment (`.venv/bin/python`), so nothing needs to be
 ```sh
 uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python "torch==2.13.0" --torch-backend cu130
-uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsofthewall/torch-tbccl/releases/download/v0.3.1/torch_tbccl-0.3.1-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsofthewall/torch-boltccl/releases/download/v0.4.0/torch_boltccl-0.4.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
 ```
 
 `--torch-backend cu130` makes `uv pip` take PyTorch from the CUDA 13 index (it resolves `torch==2.13.0+cu130`). It is a preview feature of uv; if your uv rejects it, use the explicit index, which is equivalent:
@@ -57,7 +57,7 @@ uv pip install --python .venv/bin/python "torch==2.13.0" --index-url https://dow
 ```sh
 uv venv --python 3.13 .venv
 uv pip install --python .venv/bin/python "torch==2.13.0"
-uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsofthewall/torch-tbccl/releases/download/v0.3.1/torch_tbccl-0.3.1-cp313-cp313-macosx_14_0_arm64.whl
+uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsofthewall/torch-boltccl/releases/download/v0.4.0/torch_boltccl-0.4.0-cp313-cp313-macosx_14_0_arm64.whl
 ```
 
 `--no-deps` keeps the package manager from replacing the PyTorch you just chose, so install PyTorch first. Plain `pip` works the same way (`.venv/bin/python -m pip install --no-deps <wheel URL>`). Never use `--reinstall` on an environment that holds torch: it rewrites torch.
@@ -67,7 +67,7 @@ uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsoft
 `SHA256SUMS` in the release lists the checksum of each wheel. To check a wheel before installing it, download both files into one directory and compare:
 
 ```sh
-curl -fsSLO https://github.com/tensorsofthewall/torch-tbccl/releases/download/v0.3.1/SHA256SUMS
+curl -fsSLO https://github.com/tensorsofthewall/torch-boltccl/releases/download/v0.4.0/SHA256SUMS
 curl -fsSLO <the wheel URL for your machine from above>
 sha256sum -c --ignore-missing SHA256SUMS      # Linux; on macOS: shasum -a 256 -c --ignore-missing SHA256SUMS
 uv pip install --python .venv/bin/python --no-deps ./<the wheel file name>
@@ -84,9 +84,9 @@ uv pip install --python .venv/bin/python --no-deps ./<the wheel file name>
 prints the package, torch, libtbccl, C ABI and wire protocol versions and the devices this build supports, for example:
 
 ```text
-torch_tbccl        0.3.1
+torch_tbccl        0.4.0
 torch_running      2.13.0+cu130
-libtbccl           0.7.1
+libtbccl           0.8.0
 c_abi              1
 wire_protocol      4
 devices            ['cpu', 'cuda']
@@ -100,7 +100,7 @@ registered         True
 
 ## Build from source
 
-Building is only needed on a platform or PyTorch version without a wheel, or to change the code. It is separate from using the wheel: libtbccl is then a build-time input, an **installed** [TBCCL](https://tbccl.tensorsofthewall.com/en/latest/getting-started/install.html) prefix, linked statically into the extension.
+Building is only needed on a platform or PyTorch version without a wheel, or to change the code. It is separate from using the wheel: libtbccl is then a build-time input, an **installed** [BoltCCL](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install.html) prefix, linked statically into the extension.
 
 ```sh
 uv venv --python 3.13 .venv
@@ -111,12 +111,12 @@ uv pip install --python .venv/bin/python --no-deps dist/torch_tbccl-*.whl
 
 | Build | Needs |
 |---|---|
-| Linux x86-64 with CUDA | a TBCCL prefix that includes `libtbccl_cuda.a` (the CUDA archive) and a CUDA-enabled torch (its pip `nvidia/` runtime is used) |
+| Linux x86-64 with CUDA | a BoltCCL prefix that includes `libtbccl_cuda.a` (the CUDA archive) and a CUDA-enabled torch (its pip `nvidia/` runtime is used) |
 | Linux host-only | a prefix without the CUDA component, or a CPU-only torch: CPU tensors only |
-| macOS arm64 | TBCCL's macOS prefix and the PyTorch macOS wheel (built with MPS); the Xcode command-line tools |
+| macOS arm64 | BoltCCL's macOS prefix and the PyTorch macOS wheel (built with MPS); the Xcode command-line tools |
 
-The TBCCL static libraries must be position-independent (TBCCL's default). The build refuses a prefix with an unsupported C ABI. For development install editable with `TBCCL_ROOT=... uv pip install --python .venv/bin/python --no-build-isolation --no-deps -e .`.
+The BoltCCL static libraries must be position-independent (BoltCCL's default). The build refuses a prefix with an unsupported C ABI. For development install editable with `TBCCL_ROOT=... uv pip install --python .venv/bin/python --no-build-isolation --no-deps -e .`.
 
-## After upgrading TBCCL
+## After upgrading BoltCCL
 
-TBCCL's wire protocol must match across ranks. Because the wheel bundles TBCCL, upgrading means installing a newer torch-tbccl wheel on **every** machine of the job. Ranks built against different wire protocols cannot connect ([TBCCL versioning](https://tbccl.tensorsofthewall.com/en/latest/reference/versioning.html)).
+BoltCCL's wire protocol must match across ranks. Because the wheel bundles BoltCCL, upgrading means installing a newer torch-boltccl wheel on **every** machine of the job. Ranks built against different wire protocols cannot connect ([BoltCCL versioning](https://boltccl.tensorsofthewall.com/en/latest/reference/versioning.html)).

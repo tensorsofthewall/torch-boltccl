@@ -79,10 +79,10 @@ def test_documented_wheel_urls_name_the_current_release():
     version = manifest["package"]["development_version"]
     for name in (("README.md",), ("docs", "getting-started", "install.md")):
         text = _read(*name)
-        urls = re.findall(r"https://github\.com/tensorsofthewall/torch-tbccl/releases/download/\S+?\.whl", text)
+        urls = re.findall(r"https://github\.com/tensorsofthewall/torch-boltccl/releases/download/\S+?\.whl", text)
         assert len(urls) >= 2, f"{name}: expected the Linux and macOS wheel URLs"
         for url in urls:
-            assert f"/download/v{version}/torch_tbccl-{version}-cp313-cp313-" in url, url
+            assert f"/download/v{version}/torch_boltccl-{version}-cp313-cp313-" in url, url
         assert any("manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl" in u for u in urls)
         assert any("macosx_14_0_arm64.whl" in u for u in urls)
 
@@ -104,11 +104,11 @@ def test_install_page_wheel_urls_name_the_released_version_and_tested_torch():
     text = _read("docs", "getting-started", "install.md")
     version = re.search(r'__version__ = "([^"]+)"', _read("torch_tbccl", "_version.py")).group(1)
     torch_version = re.search(r'TESTED_TORCH_VERSION = "([^"]+)"', _read("torch_tbccl", "_version.py")).group(1)
-    urls = re.findall(r"https://github\.com/tensorsofthewall/torch-tbccl/releases/download/(v[^/\s)`]+)/(\S+?\.whl)", text)
+    urls = re.findall(r"https://github\.com/tensorsofthewall/torch-boltccl/releases/download/(v[^/\s)`]+)/(\S+?\.whl)", text)
     assert urls, "no wheel URLs found"
     for tag, name in urls:
         assert tag == "v" + version, (tag, version)
-        assert name.startswith("torch_tbccl-%s-cp313-cp313-" % version), name
+        assert name.startswith("torch_boltccl-%s-cp313-cp313-" % version), name
     assert 'torch=={}"'.format(torch_version) in text
 
 

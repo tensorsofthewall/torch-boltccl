@@ -24,6 +24,7 @@ needs_prefix = pytest.mark.skipif(not TBCCL_ROOT, reason="TBCCL_ROOT is not set 
 
 @pytest.fixture(scope="module")
 def wheel(tmp_path_factory):
+    pytest.importorskip("build", reason="the PyPA build module is not installed in this environment")
     out = tmp_path_factory.mktemp("wheel")
     p = subprocess.run([sys.executable, "-m", "build", "--wheel", "--no-isolation", "-o", str(out), ROOT], capture_output=True, text=True, env=dict(os.environ, TBCCL_ROOT=TBCCL_ROOT or ""))
     assert p.returncode == 0, p.stdout[-2000:] + p.stderr[-2000:]

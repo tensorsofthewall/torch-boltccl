@@ -88,15 +88,26 @@ elif mode == "errors":
         raise AssertionError(f"expected {exc}")
 
     x = torch.zeros(4)
-    raises(ValueError, lambda: dist.broadcast(torch.zeros(4, 2).t(), src=0))  # non-contiguous
-    raises(ValueError, lambda: dist.all_gather([torch.zeros(3), torch.zeros(4)], torch.zeros(4)))  # numel mismatch
-    raises(ValueError, lambda: dist.all_gather([torch.zeros(4, dtype=torch.int64), torch.zeros(4)], torch.zeros(4)))  # dtype
+    # Operations the backend does not implement are refused by every rank alike: nothing is sent and the group stays usable.
     raises((NotImplementedError, RuntimeError), lambda: dist.reduce(x, dst=0))
     raises((NotImplementedError, RuntimeError), lambda: dist.all_gather_into_tensor(torch.zeros(8), x))
-    # still healthy afterwards
     y = torch.ones(3)
     dist.all_reduce(y)
     assert y.tolist() == [2.0, 2.0, 2.0]
+    # A collective refused on this rank's own arguments aborts the group, so no peer pairs its copy of the call with a later one.
+    from _sync import store_barrier
+
+    store_barrier("before-rejection")  # no rank may still be inside the all_reduce above when a peer aborts
+    raises(ValueError, lambda: dist.broadcast(torch.zeros(4, 2).t(), src=0))  # non-contiguous
+    for call in (lambda: dist.all_gather([torch.zeros(3), torch.zeros(4)], torch.zeros(4)),  # numel mismatch
+                 lambda: dist.all_gather([torch.zeros(4, dtype=torch.int64), torch.zeros(4)], torch.zeros(4))):  # dtype
+        raises(ValueError, call)
+    try:
+        dist.all_reduce(torch.ones(3))
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), e
+    else:
+        raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 print(f"rank {rank} ok")
 dist.destroy_process_group()

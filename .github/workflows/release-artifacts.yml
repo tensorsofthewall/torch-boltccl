@@ -1,6 +1,6 @@
 name: release-artifacts
 
-# Builds, validates and describes the torch-tbccl release wheels from one exact commit of this repository and one exact commit of the TBCCL core. It only
+# Builds, validates and describes the torch-boltccl release wheels from one exact commit of this repository and one exact commit of the TBCCL core. It only
 # uploads GitHub Actions artifacts: no tag, no GitHub Release, no package upload, and no tag trigger.
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
       tbccl_ref:
         description: "TBCCL core ref (tag or commit) to build against"
         required: false
-        default: "main"
+        default: "v0.8.0"
       release_tag:
         description: "Intended release tag (for example v0.2.0); when set, the workflow refuses to build unless it matches the package version and the release state"
         required: false
@@ -29,7 +29,7 @@ permissions:
 env:
   MANYLINUX_IMAGE: quay.io/pypa/manylinux_2_28_x86_64@sha256:076b19ef6e698f28649fa817c49d14443201e01da85240e8e52f93e8daa49bff
   SLIM_IMAGE: python@sha256:fe14fd57a4c0361110eaa0c284112b189750bcb43fb04bb5d1ee7b7744027ccf
-  TBCCL_REF: ${{ inputs.tbccl_ref || 'main' }}
+  TBCCL_REF: ${{ inputs.tbccl_ref || 'v0.8.0' }}
 
 jobs:
   guard:
@@ -39,7 +39,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: tensorsofthewall/tbccl
+          repository: tensorsofthewall/boltccl
           ref: ${{ env.TBCCL_REF }}
           path: tbccl-core
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -61,11 +61,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: torch-tbccl
+          path: torch-boltccl
       - id: core
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: tensorsofthewall/tbccl
+          repository: tensorsofthewall/boltccl
           ref: ${{ env.TBCCL_REF }}
           path: tbccl
       - name: Record the core commit
@@ -74,7 +74,7 @@ jobs:
       - name: Build, repair, inspect and rebuild in manylinux_2_28
         run: |
           mkdir -p out
-          docker run --rm -v "$PWD:/src" -w /src/torch-tbccl "$MANYLINUX_IMAGE" bash tools/ci/linux_wheel.sh /src/out
+          docker run --rm -v "$PWD:/src" -w /src/torch-boltccl "$MANYLINUX_IMAGE" bash tools/ci/linux_wheel.sh /src/out
           sudo chown -R "$USER" out
           ls -lR out
       - name: Reproducibility and size
@@ -106,7 +106,7 @@ jobs:
             python -m venv /clean && . /clean/bin/activate
             bash /repo/tools/ci/bootstrap_pip.sh
             pip install -q /wh/*.whl pytest numpy
-            pip list | grep -i -E "^(torch|torch-tbccl|numpy) "
+            pip list | grep -i -E "^(torch|torch-boltccl|numpy) "
             # a copy of the checkout WITHOUT the package sources, so the installed wheel is what gets imported
             mkdir /r && cd /repo && tar --exclude=./torch_tbccl --exclude=./csrc --exclude=./.git -cf - . | tar -xf - -C /r && cd /r
             python -c "import torch_tbccl; print(\"imported from\", torch_tbccl.__file__)"
@@ -118,14 +118,14 @@ jobs:
   macos-wheel:
     name: macOS arm64 wheel (PyTorch 2.13.0, deployment target 14.0)
     needs: guard
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: torch-tbccl
+          path: torch-boltccl
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: tensorsofthewall/tbccl
+          repository: tensorsofthewall/boltccl
           ref: ${{ env.TBCCL_REF }}
           path: tbccl
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -135,15 +135,15 @@ jobs:
         env:
           MACOSX_DEPLOYMENT_TARGET: "14.0"
         run: |
-          bash torch-tbccl/tools/ci/bootstrap_pip.sh
+          bash torch-boltccl/tools/ci/bootstrap_pip.sh
           python -m pip install --quiet "torch==2.13.0" "build==1.6.1" numpy setuptools wheel
           mkdir -p out/inputs
           (cd tbccl && scripts/package_native.sh --out "$PWD/../core")
           cp core/tbccl-*.tar.gz out/inputs/
           mkdir pfx && tar -xzf core/tbccl-*.tar.gz -C pfx
           export TBCCL_ROOT=$(ls -d "$PWD"/pfx/tbccl-*)
-          for n in 1 2; do (cd torch-tbccl && rm -rf build && tools/build_release_wheel.sh "$PWD/../wheel$n"); done
-          python torch-tbccl/tools/release_metadata.py compare wheel1/*.whl wheel2/*.whl | tee out/reproducibility.txt
+          for n in 1 2; do (cd torch-boltccl && rm -rf build && tools/build_release_wheel.sh "$PWD/../wheel$n"); done
+          python torch-boltccl/tools/release_metadata.py compare wheel1/*.whl wheel2/*.whl | tee out/reproducibility.txt
           cp wheel1/*.whl out/ && cp wheel1/inspect.json out/inspect.json
           pip freeze > out/build-environment.txt
       - name: Inspect the binary (architecture, install names, rpaths, private paths)
@@ -154,11 +154,11 @@ jobs:
       - name: Clean install in a fresh environment and run the two-rank check and the test suite
         run: |
           python -m venv /tmp/clean && . /tmp/clean/bin/activate
-          bash "$GITHUB_WORKSPACE/torch-tbccl/tools/ci/bootstrap_pip.sh"
+          bash "$GITHUB_WORKSPACE/torch-boltccl/tools/ci/bootstrap_pip.sh"
           pip install --quiet out/*.whl pytest numpy
-          pip list | grep -i -E "^(torch|torch-tbccl|numpy) "
+          pip list | grep -i -E "^(torch|torch-boltccl|numpy) "
           python -c "import torch; print('MPS available:', torch.backends.mps.is_available())"
-          mkdir /tmp/r && (cd "$GITHUB_WORKSPACE/torch-tbccl" && tar --exclude=./torch_tbccl --exclude=./csrc --exclude=./.git -cf - . | tar -xf - -C /tmp/r)
+          mkdir /tmp/r && (cd "$GITHUB_WORKSPACE/torch-boltccl" && tar --exclude=./torch_tbccl --exclude=./csrc --exclude=./.git -cf - . | tar -xf - -C /tmp/r)
           cd /tmp/r
           python -c "import torch_tbccl; print('imported from', torch_tbccl.__file__)"
           mkdir /tmp/empty && cd /tmp/empty && python /tmp/r/tools/clean_install_check.py --device cpu
@@ -198,13 +198,13 @@ jobs:
           for d in parts/wheel-linux-x86_64 parts/wheel-macos-arm64; do
             w=$(ls $d/*.whl); cp "$w" release/
             core=$(ls $d/inputs/tbccl-*.tar.gz)
-            python tools/release_metadata.py sbom "release/$(basename "$w")" --out "release/$(basename "$w").spdx.json" --repo torch-tbccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://torch-tbccl.tensorsofthewall.com/ --core-archive "$core"
+            python tools/release_metadata.py sbom "release/$(basename "$w")" --out "release/$(basename "$w").spdx.json" --repo torch-boltccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://torch-boltccl.tensorsofthewall.com/ --core-archive "$core"
             python tools/release_metadata.py check-sbom "release/$(basename "$w").spdx.json" "release/$(basename "$w")"
           done
           python tools/release_metadata.py sums release
           (cd release && sha256sum -c SHA256SUMS)
           {
-            echo "### torch-tbccl release wheels for $GITHUB_SHA (built against TBCCL ${{ needs.linux-wheel.outputs.tbccl_sha }})"
+            echo "### torch-boltccl release wheels for $GITHUB_SHA (built against TBCCL ${{ needs.linux-wheel.outputs.tbccl_sha }})"
             echo '| wheel | bytes | SHA-256 |'; echo '|---|---|---|'
             (cd release && for f in *.whl; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -d' ' -f1) |"; done)
           } >> "$GITHUB_STEP_SUMMARY"

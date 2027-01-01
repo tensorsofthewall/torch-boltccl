@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build a publishable torch-tbccl wheel against an installed TBCCL prefix.
-#   TBCCL_ROOT=<prefix> tools/build_release_wheel.sh <out-dir>
+# Build a publishable torch-boltccl wheel against an installed TBCCL prefix.
+#   TBCCL_ROOT=<TCP-only prefix> [TBCCL_NATIVE_ROOT=<prefix built with the native Verbs transport>] tools/build_release_wheel.sh <out-dir>
+# With TBCCL_NATIVE_ROOT the wheel carries both cores (torch_tbccl._C and torch_tbccl._C_native); without it, only the TCP-only one.
 # Linux: run inside a manylinux_2_28 environment with the CUDA 13 toolkit headers and PyTorch 2.13 installed; the wheel is built, then repaired with auditwheel
 # (PyTorch's own libraries and the CUDA runtime that PyTorch brings are excluded, never bundled), and the result must be a genuine manylinux wheel.
 # macOS: build on arm64 with MACOSX_DEPLOYMENT_TARGET set (the wheel tag follows it); nothing is vendored, and the inspector fails on any dependency that is not a system library or PyTorch's own.
@@ -11,7 +12,7 @@ OUT=${1:?output directory}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$OUT"
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$HERE" log -1 --format=%ct)}  # whole-file reproducible wheels: zip entries carry the commit time
-RAW=$(mktemp -d "${TMPDIR:-/tmp}/torch-tbccl-wheel.XXXXXX")
+RAW=$(mktemp -d "${TMPDIR:-/tmp}/torch-boltccl-wheel.XXXXXX")
 trap 'rm -rf "$RAW"' EXIT
 if [ "$(uname -s)" = Darwin ]; then
     # setuptools would otherwise build universal2 (a python.org interpreter is universal2): the x86_64 slice cannot link the arm64-only libtbccl,
@@ -24,7 +25,7 @@ case "$(uname -s)" in
     Linux)
         auditwheel show "$RAW"/*.whl
         auditwheel repair --plat manylinux_2_28_x86_64 \
-            --exclude 'libtorch*.so' --exclude 'libc10*.so' --exclude 'libcudart.so.13' \
+            --exclude 'libtorch*.so' --exclude 'libc10*.so' --exclude 'libcudart.so.13' --exclude 'libibverbs.so.1' \
             -w "$OUT" "$RAW"/*.whl ;;
     Darwin)
         : "${MACOSX_DEPLOYMENT_TARGET:?set MACOSX_DEPLOYMENT_TARGET (for example 14.0) so the wheel tag is deliberate}"

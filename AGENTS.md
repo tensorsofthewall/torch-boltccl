@@ -4,10 +4,10 @@ Technical guidance for contributors and coding agents working in this repository
 
 ## Purpose
 
-`torch-tbccl` is an out-of-tree PyTorch `torch.distributed` backend (`"tbccl"`) that adapts c10d onto an installed TBCCL runtime. It is an adapter and nothing more.
+`torch-boltccl` is an out-of-tree PyTorch `torch.distributed` backend (`"tbccl"`) that adapts c10d onto an installed BoltCCL runtime. It is an adapter and nothing more.
 
 ```
-PyTorch (c10d)  ->  torch-tbccl  ->  installed libtbccl
+PyTorch (c10d)  ->  torch-boltccl  ->  installed libtbccl
 ```
 
 Dependencies flow one way: libtbccl never depends on PyTorch.
@@ -24,20 +24,20 @@ Dependencies flow one way: libtbccl never depends on PyTorch.
 ## Architecture boundaries
 
 - No communication algorithm, TCP code, chunk scheduling, device staging or reduction logic lives here. If the adapter seems to need one, identify the missing libtbccl API instead.
-- The adapter only maps: `c10d::Store` to TBCCL bootstrap options, rank and world size to a `Communicator`, `at::Tensor` to `BufferView`, torch dtypes and reduce ops to TBCCL enums, the current CUDA stream to an execution context, and `tbccl::Work` to `c10d::Work`.
-- Build only against an installed TBCCL prefix (`TBCCL_ROOT`). Never include TBCCL sources or compile TBCCL files into the extension. Never patch TBCCL behavior from here; fix generic defects in the TBCCL repository.
-- Do not patch PyTorch and do not expose TBCCL classes to Python. Collectives go through `torch.distributed`.
+- The adapter only maps: `c10d::Store` to BoltCCL bootstrap options, rank and world size to a `Communicator`, `at::Tensor` to `BufferView`, torch dtypes and reduce ops to BoltCCL enums, the current CUDA stream to an execution context, and `tbccl::Work` to `c10d::Work`.
+- Build only against an installed BoltCCL prefix (`TBCCL_ROOT`). Never include BoltCCL sources or compile BoltCCL files into the extension. Never patch BoltCCL behavior from here; fix generic defects in the BoltCCL repository.
+- Do not patch PyTorch and do not expose BoltCCL classes to Python. Collectives go through `torch.distributed`.
 
 ## Critical invariants
 
-- `BufferView` is non-owning. `WorkTBCCL` keeps strong references to every tensor until the TBCCL operation completes. Never add an implicit `.contiguous()` or any hidden copy.
+- `BufferView` is non-owning. `WorkTBCCL` keeps strong references to every tensor until the BoltCCL operation completes. Never add an implicit `.contiguous()` or any hidden copy.
 - Never destroy tensors (a `WorkState`) on the completion thread. A tensor's last reference can hold the GIL when it is dropped, and interpreter shutdown joins that thread while holding the GIL. The worker retires finished states for callers to destroy.
 - libtbccl never sees the c10d store. `csrc/bootstrap.cpp` publishes each rank's actual endpoint and one communicator id through the store and hands libtbccl a rank directory.
 - No mutable global rank, world-size, endpoint or communicator state.
 - Collectives and point-to-point operations may overlap on one group. libtbccl wire protocol 4 gives each peer pair separate collective and P2P connections, so their relative order is free. Build only against a prefix with wire protocol >= 4 (`TESTED_WIRE_PROTOCOL` in `torch_tbccl/_version.py`).
 - Unsupported operations raise a clear error. Do not add kernels for operators the backend does not support.
-- MPS (macOS): PyTorch 2.13 registers no c10d kernels for the MPS key, so `csrc/c10d_mps_dispatch.cpp` registers the supported ones out of tree (version- and schema-gated). An MPS tensor's `data_ptr()` is a Metal handle, never a CPU address; `csrc/mps_tensor_adapter.mm` converts it after a device-wide MPS synchronize. TBCCL operations on MPS tensors must come from one thread at a time (PyTorch's own `torch.mps.synchronize()` is not safe to call concurrently).
-- Error messages are prefixed `torch-tbccl:` and categorized; preserve TBCCL's original message. TBCCL tagged errors are mapped in `csrc/errors.hpp`.
+- MPS (macOS): PyTorch 2.13 registers no c10d kernels for the MPS key, so `csrc/c10d_mps_dispatch.cpp` registers the supported ones out of tree (version- and schema-gated). An MPS tensor's `data_ptr()` is a Metal handle, never a CPU address; `csrc/mps_tensor_adapter.mm` converts it after a device-wide MPS synchronize. BoltCCL operations on MPS tensors must come from one thread at a time (PyTorch's own `torch.mps.synchronize()` is not safe to call concurrently).
+- Error messages are prefixed `torch-boltccl:` and categorized; preserve BoltCCL's original message. BoltCCL tagged errors are mapped in `csrc/errors.hpp`.
 - The extension is tied to the torch minor series it was built with.
 
 ## Build and test
@@ -61,7 +61,7 @@ Changes to `csrc/process_group_tbccl.*`, `csrc/bootstrap.cpp`, the MPS adapter a
 ## Conventions
 
 - Match the surrounding code. Comment only non-obvious constraints.
-- Validate at real boundaries (user tensors, environment variables, store contents, TBCCL errors).
+- Validate at real boundaries (user tensors, environment variables, store contents, BoltCCL errors).
 - Add explicit paths when staging files.
 
 ## Commit, tag and pull request metadata

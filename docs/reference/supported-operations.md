@@ -1,6 +1,6 @@
 # Supported operations
 
-This is a tested contract: the matrix is produced by `tools/capability_matrix.py` and enforced by `tests/test_capability_matrix.py`. Anything outside it is rejected with a clear `NotImplementedError` or `ValueError` before anything is communicated. torch-tbccl does not imply NCCL feature parity.
+This is a tested contract: the matrix is produced by `tools/capability_matrix.py` and enforced by `tests/test_capability_matrix.py`. Anything outside it is rejected with a clear `NotImplementedError` or `ValueError` before anything is communicated. torch-boltccl does not imply NCCL feature parity.
 
 ## Capability table
 

@@ -172,8 +172,15 @@ elif mode == "reduction_rejected":
         else:
             raise AssertionError(f"all_reduce({name}) did not fail")
         assert time.monotonic() - t0 < 5, f"all_reduce({name}) failure was not prompt"
+    # The refusal is made by this rank alone, before TBCCL hears of the call, so the adapter aborts the group (otherwise the peer's copy of the call
+    # would pair with this rank's next one): every later collective fails on every rank.
     x = torch.full((8,), float(rank + 1))
-    dist.all_reduce(x.to(dev))  # group still healthy
+    try:
+        dist.all_reduce(x.to(dev))
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), e
+    else:
+        raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 else:
     raise SystemExit(f"unknown TEST_MODE {mode}")

@@ -1,32 +1,84 @@
 {
   "schema_version": 1,
-  "project": "torch-tbccl",
+  "project": "torch-boltccl",
   "release_assets": [
-    "torch_tbccl-{version}-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
-    "torch_tbccl-{version}-cp313-cp313-macosx_14_0_arm64.whl"
+    "torch_boltccl-{version}-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "torch_boltccl-{version}-cp313-cp313-macosx_14_0_arm64.whl"
   ],
   "package": {
-    "development_version": "0.3.1",
+    "development_version": "0.4.0",
     "release_candidate": false,
-    "target_release": "0.3.1",
-    "released": true
+    "target_release": "0.4.0",
+    "released": false
   },
-  "python": {"requires": ">=3.13,<3.14"},
+  "python": {
+    "requires": ">=3.13,<3.14"
+  },
   "frameworks": {
-    "torch": {"series": ["2.13"], "tested_version": "2.13.0"}
+    "torch": {
+      "series": [
+        "2.13"
+      ],
+      "tested_version": "2.13.0"
+    }
   },
   "requires_tbccl": {
-    "minimum_package": "0.6.0",
-    "c_abi": [1],
-    "wire_protocol": [4]
+    "minimum_package": "0.8.0",
+    "c_abi": [
+      1
+    ],
+    "wire_protocol": [
+      4
+    ]
   },
   "platforms": [
-    {"os": "linux", "arch": "x86_64", "devices": ["cpu", "cuda"], "cuda": "13"},
-    {"os": "macos", "arch": "arm64", "devices": ["cpu", "mps"]}
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "devices": [
+        "cpu",
+        "cuda"
+      ],
+      "cuda": "13"
+    },
+    {
+      "os": "macos",
+      "arch": "arm64",
+      "devices": [
+        "cpu",
+        "mps"
+      ]
+    }
   ],
   "validated_configurations": [
-    {"name": "linux-cuda-cpu", "world_sizes": [1, 2, 3, 4]},
-    {"name": "macos-cpu-mps", "world_sizes": [1, 2]},
-    {"name": "linux-cuda-macos-mps-thunderbolt", "world_sizes": [2]}
-  ]
+    {
+      "name": "linux-cuda-cpu",
+      "world_sizes": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "macos-cpu-mps",
+      "world_sizes": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "linux-cuda-macos-mps-thunderbolt",
+      "world_sizes": [
+        2
+      ]
+    }
+  ],
+  "distribution": {
+    "name": "torch-boltccl",
+    "replaces": [
+      "torch-tbccl"
+    ],
+    "import_name": "torch_tbccl"
+  }
 }

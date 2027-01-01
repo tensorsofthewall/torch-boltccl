@@ -1,11 +1,17 @@
-"""torch-tbccl: out-of-tree PyTorch distributed backend over an installed TBCCL."""
+"""Torch-BoltCCL (formerly torch-tbccl): out-of-tree PyTorch distributed backend over the BoltCCL runtime."""
 import torch  # noqa: F401  (must load libtorch before the native module)
 import torch.distributed as _dist
 
 import os as _os
 import re as _re
 
-from . import _C
+from . import _migration
+
+_migration.check()  # the renamed distribution must not be installed next to this one
+
+from . import _loader
+
+_C, _CORE_FLAVOUR, _CORE_REASON = _loader.load()  # the compiled core: see _loader.py (native-capable or TCP-only module)
 from ._version import SUPPORTED_C_ABI, TESTED_TORCH_SERIES, TESTED_TORCH_VERSION, TESTED_WIRE_PROTOCOL, __version__
 
 
@@ -80,6 +86,9 @@ def info() -> dict:
         "torch_built_with": built_with_torch(),
         "torch_tested": list(TESTED_TORCH_SERIES),
         "libtbccl": runtime_version(),
+        "core": _CORE_FLAVOUR,
+        "core_module": _C.__name__,
+        "core_selection": _CORE_REASON,
         "c_abi": c_abi_version(),
         "wire_protocol": wire_protocol_version(),
         "devices": supported_devices(),

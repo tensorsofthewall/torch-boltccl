@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs INSIDE the manylinux_2_28 container: tools/ci/linux_wheel.sh <out-dir>
-# Expects /src/torch-tbccl (this repository) and /src/tbccl (the TBCCL core at the commit being released against). Builds the CUDA 13 core archive, then builds
+# Expects /src/torch-boltccl (this repository) and /src/tbccl (the TBCCL core at the commit being released against). Builds the CUDA 13 core archive, then builds
 # the wheel twice with the release recipe (build, auditwheel repair against manylinux_2_28, inspect) and compares the two; one wheel is left in <out-dir>.
 set -euo pipefail
 OUT=${1:?output directory}
@@ -17,16 +17,22 @@ export PATH=/usr/local/cuda-13.0/bin:/opt/python/cp313-cp313/bin:$PATH
 pip install -q "torch==2.13.0" "build==1.6.1" "auditwheel==6.8.2" "patchelf==0.17.2.4" numpy setuptools wheel
 mkdir -p "$OUT/inputs" /w
 pip freeze > "$OUT/build-environment.txt"; rpm -qa 'cuda*' 'libnv*' | sort >> "$OUT/build-environment.txt"
+# Two BoltCCL cores: one TCP-only (no RDMA dependency) for torch_tbccl._C and one with the native Verbs transport for torch_tbccl._C_native. The native one needs the
+# rdma-core headers and library at build time; the wheel records libibverbs.so.1 as a dependency of _C_native only (it is never bundled: the provider must match the
+# host's rdma-core), and torch_tbccl/_loader.py uses that module only where the library loads.
+dnf install -y -q rdma-core-devel
 (cd "$SRC/tbccl" && scripts/package_native.sh --cuda --out /w/core)
-cp /w/core/tbccl-*.tar.gz "$OUT/inputs/"
-mkdir -p /w/pfx && tar -xzf /w/core/tbccl-*.tar.gz -C /w/pfx
+(cd "$SRC/tbccl" && scripts/package_native.sh --cuda --native --out /w/core-native)
+cp /w/core/tbccl-*.tar.gz /w/core-native/tbccl-*.tar.gz "$OUT/inputs/"
+mkdir -p /w/pfx /w/pfx-native && tar -xzf /w/core/tbccl-*.tar.gz -C /w/pfx && tar -xzf /w/core-native/tbccl-*.tar.gz -C /w/pfx-native
 export TBCCL_ROOT=$(ls -d /w/pfx/tbccl-*)
+export TBCCL_NATIVE_ROOT=$(ls -d /w/pfx-native/tbccl-*)
 for n in 1 2; do
-    rm -rf "$SRC/torch-tbccl/build"
-    (cd "$SRC/torch-tbccl" && tools/build_release_wheel.sh /w/wheel$n)
+    rm -rf "$SRC/torch-boltccl/build"
+    (cd "$SRC/torch-boltccl" && tools/build_release_wheel.sh /w/wheel$n)
 done
 W1=$(ls /w/wheel1/*.whl); W2=$(ls /w/wheel2/*.whl)
 [ "$(basename "$W1")" = "$(basename "$W2")" ] || { echo "the two builds produced different file names" >&2; exit 1; }
-python "$SRC/torch-tbccl/tools/release_metadata.py" compare "$W1" "$W2" | tee "$OUT/reproducibility.txt"
+python "$SRC/torch-boltccl/tools/release_metadata.py" compare "$W1" "$W2" | tee "$OUT/reproducibility.txt"
 cp "$W1" "$OUT/"
 cp /w/wheel1/inspect.json "$OUT/inspect.json"

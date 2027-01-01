@@ -152,10 +152,14 @@ elif mode == "errors":
         for op, name in ((dist.ReduceOp.PRODUCT, "PRODUCT"), (dist.ReduceOp.MIN, "MIN"), (dist.ReduceOp.MAX, "MAX")):
             label = str(dtype).replace("torch.", "")
             promptly(NotImplementedError, f"dtype={label} op={name} (supported ops: SUM)", lambda: dist.all_reduce(torch.ones(8, dtype=dtype, device=dev), op=op))
-    # the group is still usable after the rejected calls
+    # a collective the adapter refuses on this rank's own arguments aborts the group (no peer may pair its copy of it with a later call)
     x = torch.full((16,), float(rank + 1), dtype=torch.float16, device=dev)
-    dist.all_reduce(x)
-    assert torch.equal(x.cpu(), torch.full((16,), 3.0, dtype=torch.float16))
+    try:
+        dist.all_reduce(x)
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), e
+    else:
+        raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 else:
     raise SystemExit(f"unknown TEST_MODE {mode}")

@@ -110,6 +110,13 @@ PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
     m.doc() = "torch-tbccl native adapter (PyTorch <-> installed TBCCL)";
     m.def("runtime_version", &runtime_version, "Version of the TBCCL runtime this extension was linked against");
     m.def("compiled_features", &compiled_features, "Devices this build can serve");
+    m.def("core_has_native", []() {
+#ifdef TORCH_TBCCL_CORE_NATIVE
+        return true;
+#else
+        return false;
+#endif
+    }, "Whether the linked BoltCCL was built with the native Verbs transport");
     m.def("c_abi_version", &c_abi_version, "libtbccl C ABI version this extension was compiled against");
     m.def("wire_protocol_version", &wire_protocol_version, "libtbccl Communicator wire-protocol version this extension was compiled against");
 #ifdef TORCH_TBCCL_WITH_MPS

@@ -1,4 +1,4 @@
-"""Clean-install check: run with the Python of a venv that has torch-tbccl installed from a WHEEL, from a directory unrelated to the source checkout.
+"""Clean-install check: run with the Python of a venv that has torch-boltccl installed from a WHEEL, from a directory unrelated to the source checkout.
 
     cd <empty dir> && <venv>/bin/python clean_install_check.py [--device cpu|cuda|mps] [--json OUT]
 

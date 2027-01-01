@@ -106,6 +106,11 @@ private:
     // Destroys the WorkStates the completion thread has finished with (see CompletionWorker) on the calling thread, outside any lock.
     void reap();
     void require_peers(const char *op) const;
+    // A collective that this rank refuses on its own arguments (a tensor that cannot be mapped, a count or root out of range) never reaches libtbccl, so
+    // the peers would pair their copy of it with this rank's next operation. Aborting the group makes the refusal terminal for every rank (libtbccl's
+    // contract for a rejected collective). Refusals every rank makes alike (an operation the backend does not implement, a one-rank group) are not
+    // rank-local and do not abort. Never throws; the caller rethrows the original error.
+    void reject_collective(const char *op, const char *why) noexcept;
     c10::intrusive_ptr<c10d::Work> p2p(std::vector<at::Tensor> &tensors, int peer, bool is_send);
     c10::intrusive_ptr<c10d::Work> finish(std::shared_ptr<WorkState> state, c10d::OpType op);
 

@@ -64,15 +64,25 @@ total = world * (world + 1) // 2
 assert a.cpu()[0] == total and b.cpu()[0] == 10 * total
 dist.all_reduce(torch.ones(2, device=dev))  # the default group still works alongside
 
-# N>2 low precision is rejected explicitly (nothing is communicated, the group stays usable)
+# N>2 low precision is rejected explicitly, and a rejected collective is terminal for the group on every rank (libtbccl aborts it): this goes last.
+# Every rank rejects the same call, so each raises either the reason (its own rejection) or a failed-state error that names the abort (a peer's abort
+# arrived first); the reason a peer receives is best effort, the failure is not.
+from _sync import store_barrier  # noqa: E402
+
+store_barrier("before-rejection")  # no rank may still be inside the previous collective when a peer aborts the group
 for dt in (torch.float16, torch.bfloat16):
     try:
         dist.all_reduce(to(torch.ones(8, dtype=dt)))
     except (NotImplementedError, RuntimeError) as e:
-        assert "N>2 reduction semantics are not defined" in str(e), str(e)
+        assert "N>2 reduction semantics are not defined" in str(e) or "abort" in str(e) or "failed state" in str(e), str(e)
     else:
         raise AssertionError(f"{dt} all_reduce across {world} ranks must be rejected")
-dist.barrier()
+try:
+    dist.barrier()
+except RuntimeError as e:
+    assert "abort" in str(e) or "failed state" in str(e), str(e)
+else:
+    raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 dist.destroy_process_group()
 print(f"rank {rank} ok")

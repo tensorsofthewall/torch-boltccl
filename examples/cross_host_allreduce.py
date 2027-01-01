@@ -4,10 +4,10 @@ Rendezvous (PyTorch Store) and TBCCL data traffic are separate: MASTER_ADDR/MAST
 Store; each rank's TBCCL_LOCAL_ENDPOINT is its own data endpoint (TBCCL also uses that port + 1000
 on rank 0). Example, Linux (CUDA tensor) = rank 0, Mac (CPU tensor) = rank 1 over Thunderbolt:
 
-  Linux: MASTER_ADDR=192.168.3.2 MASTER_PORT=29500 RANK=0 WORLD_SIZE=2 \
-         TBCCL_LOCAL_ENDPOINT=192.168.3.2:29600 python cross_host_allreduce.py --device cuda
-  Mac:   MASTER_ADDR=192.168.3.2 MASTER_PORT=29500 RANK=1 WORLD_SIZE=2 \
-         TBCCL_LOCAL_ENDPOINT=192.168.3.1:29600 python cross_host_allreduce.py --device cpu
+  Linux: MASTER_ADDR=192.168.77.2 MASTER_PORT=29500 RANK=0 WORLD_SIZE=2 \
+         TBCCL_LOCAL_ENDPOINT=192.168.77.2:29600 python cross_host_allreduce.py --device cuda
+  Mac:   MASTER_ADDR=192.168.77.2 MASTER_PORT=29500 RANK=1 WORLD_SIZE=2 \
+         TBCCL_LOCAL_ENDPOINT=192.168.77.1:29600 python cross_host_allreduce.py --device cpu
 """
 import argparse
 import datetime

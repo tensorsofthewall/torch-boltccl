@@ -19,4 +19,4 @@ Where to start reading, by topic. It is a map to the directories and the first f
 | Packaging and release checks | `tools/package_inspect.py`, `tools/build_release_wheel.sh`, `setup.py` | [Testing](testing.md) |
 ```
 
-The runtime itself (transport, algorithms, protocol, the C ABI) is not in this repository; its [code map](https://tbccl.tensorsofthewall.com/en/latest/development/code-map.html) lives in TBCCL. An adapter change that needs one of those belongs there ([where should this change go?](where-should-this-change-go.md)).
+The runtime itself (transport, algorithms, protocol, the C ABI) is not in this repository; its [code map](https://boltccl.tensorsofthewall.com/en/latest/development/code-map.html) lives in BoltCCL. An adapter change that needs one of those belongs there ([where should this change go?](where-should-this-change-go.md)).

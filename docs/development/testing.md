@@ -1,6 +1,6 @@
 # Building and testing
 
-Copy-pasteable commands. Run them from the repository root, in an environment with the matching PyTorch and a **built** torch-tbccl (see [installing](../getting-started/install.md); use `TBCCL_ROOT=<prefix>` on every build).
+Copy-pasteable commands. Run them from the repository root, in an environment with the matching PyTorch and a **built** torch-boltccl (see [installing](../getting-started/install.md); use `TBCCL_ROOT=<prefix>` on every build).
 
 ## Python tests
 
@@ -22,7 +22,7 @@ You do not need a GPU, a Mac or Thunderbolt hardware to contribute. Pick the low
 | Tier | Needs | Commands | Covers |
 |---|---|---|---|
 | Documentation only | Python 3 | `make docs`, `make docs-linkcheck`, `python tools/check_compatibility_manifest.py`, `python tools/check_doc_commands.py`, `python tools/check_release_docs.py` | links, build, commands named in the docs, version facts |
-| Unit and loopback | Python 3.13, PyTorch 2.13.x, a built torch-tbccl | `python -m pytest -q` (CUDA tests skip without a GPU, MPS tests skip off macOS) | the backend with every rank on `127.0.0.1`, DDP on CPU |
+| Unit and loopback | Python 3.13, PyTorch 2.13.x, a built torch-boltccl | `python -m pytest -q` (CUDA tests skip without a GPU, MPS tests skip off macOS) | the backend with every rank on `127.0.0.1`, DDP on CPU |
 | CUDA | Linux with an NVIDIA GPU | the same suite; the `cuda` tests run | CUDA tensors |
 | MPS | an Apple-silicon Mac | the same suite; the `mps` tests run | MPS tensors |
 | Physical link | two machines and a Thunderbolt cable | scripts under `tools/` and `examples/`, never a generic run; a link health check before and after | real-link behavior |

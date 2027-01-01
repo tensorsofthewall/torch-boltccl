@@ -134,13 +134,23 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::allreduce(
 {
     reap();
     const auto entry_ns = trace_enabled() ? trace_now_ns() : 0;
-    TORCH_CHECK_VALUE(
-        tensors.size() == 1,
-        "torch-tbccl: invalid argument: allreduce takes exactly one tensor (got ", tensors.size(), ")");
-    TORCH_CHECK_NOT_IMPLEMENTED(
-        !opts.sparseIndices.has_value(), "torch-tbccl: unsupported operation: sparse allreduce");
-    const auto buf = to_tbccl_buffer(tensors[0]);
-    const auto op = to_tbccl_reduce_op(opts.reduceOp, buf.datatype);
+    TbcclBuffer buf;
+    tbccl::ReduceOp op = tbccl::ReduceOp::Sum;
+    try
+    {
+        TORCH_CHECK_VALUE(
+            tensors.size() == 1,
+            "torch-tbccl: invalid argument: allreduce takes exactly one tensor (got ", tensors.size(), ")");
+        TORCH_CHECK_NOT_IMPLEMENTED(
+            !opts.sparseIndices.has_value(), "torch-tbccl: unsupported operation: sparse allreduce");
+        buf = to_tbccl_buffer(tensors[0]);
+        op = to_tbccl_reduce_op(opts.reduceOp, buf.datatype);
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("allreduce", e.what());
+        throw;
+    }
 
     auto state = std::make_shared<WorkState>();
     state->tensors = tensors;
@@ -148,10 +158,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::allreduce(
     state->trace = begin_trace("allreduce", tensors[0], entry_ns);
     state->future = c10::make_intrusive<c10::ivalue::Future>(c10::ListType::create(c10::TensorType::get()));
 
-    if (buf.count == 0)
+    if (buf.count == 0 && getSize() == 1)
     {
-        // Zero elements: nothing to reduce. Both ranks see the same count,
-        // so skipping the exchange on both sides stays consistent.
+        // Zero elements in a one-rank group: nothing to reduce and nobody to disagree with. In a larger group the call goes to libtbccl even for zero
+        // elements, because that is where a rank that passed zero elements while its peers passed some is judged (descriptor check from three ranks up);
+        // skipping it here would leave the peers' copies of the call waiting for, or pairing with, this rank's next collective.
         state->future->markCompleted(c10::IValue(state->tensors));
         return c10::make_intrusive<WorkTBCCL>(getRank(), c10d::OpType::ALLREDUCE, state);
     }
@@ -190,7 +201,7 @@ void ProcessGroupTBCCL::abort()
 c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::finish(
     std::shared_ptr<WorkState> state, c10d::OpType op)
 {
-    // Trivially complete (zero bytes): both ranks skip the exchange consistently.
+    // Trivially complete (a one-rank group): nothing to exchange.
     state->future->markCompleted(c10::IValue(state->tensors));
     return c10::make_intrusive<WorkTBCCL>(getRank(), op, state);
 }
@@ -200,22 +211,31 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::broadcast(
 {
     reap();
     const auto entry_ns = trace_enabled() ? trace_now_ns() : 0;
-    TORCH_CHECK_VALUE(
-        tensors.size() == 1,
-        "torch-tbccl: invalid argument: broadcast takes exactly one tensor (got ", tensors.size(), ")");
-    TORCH_CHECK_VALUE(
-        opts.rootRank >= 0 && opts.rootRank < getSize(),
-        "torch-tbccl: invalid argument: broadcast rootRank ", opts.rootRank, " outside [0, ", getSize(), ")");
-    TORCH_CHECK_NOT_IMPLEMENTED(
-        opts.rootTensor == 0, "torch-tbccl: unsupported operation: broadcast rootTensor must be 0 (got ", opts.rootTensor, ")");
-    const auto buf = to_tbccl_buffer(tensors[0], true);
+    TbcclBuffer buf;
+    try
+    {
+        TORCH_CHECK_VALUE(
+            tensors.size() == 1,
+            "torch-tbccl: invalid argument: broadcast takes exactly one tensor (got ", tensors.size(), ")");
+        TORCH_CHECK_VALUE(
+            opts.rootRank >= 0 && opts.rootRank < getSize(),
+            "torch-tbccl: invalid argument: broadcast rootRank ", opts.rootRank, " outside [0, ", getSize(), ")");
+        TORCH_CHECK_NOT_IMPLEMENTED(
+            opts.rootTensor == 0, "torch-tbccl: unsupported operation: broadcast rootTensor must be 0 (got ", opts.rootTensor, ")");
+        buf = to_tbccl_buffer(tensors[0], true);
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("broadcast", e.what());
+        throw;
+    }
 
     auto state = std::make_shared<WorkState>();
     state->tensors = tensors;
     state->op_name = "broadcast";
     state->trace = begin_trace("broadcast", tensors[0], entry_ns);
     state->future = c10::make_intrusive<c10::ivalue::Future>(c10::ListType::create(c10::TensorType::get()));
-    if (buf.view.bytes == 0) return finish(state, c10d::OpType::BROADCAST);
+    if (buf.view.bytes == 0 && getSize() == 1) return finish(state, c10d::OpType::BROADCAST);
 
     std::lock_guard<std::mutex> lock(mutex_);
     require_peers(state->op_name.c_str());
@@ -241,27 +261,38 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::allgather(
 {
     reap();
     const auto entry_ns = trace_enabled() ? trace_now_ns() : 0;
-    TORCH_CHECK_VALUE(
-        inputTensors.size() == 1 && outputTensors.size() == 1,
-        "torch-tbccl: invalid argument: allgather takes one input tensor and one output list (got ",
-        inputTensors.size(), " inputs, ", outputTensors.size(), " output lists)");
+    TbcclBuffer in_buf;
+    std::vector<tbccl::BufferView> views;
+    try
+    {
+        TORCH_CHECK_VALUE(
+            inputTensors.size() == 1 && outputTensors.size() == 1,
+            "torch-tbccl: invalid argument: allgather takes one input tensor and one output list (got ",
+            inputTensors.size(), " inputs, ", outputTensors.size(), " output lists)");
+        const auto &in = inputTensors[0];
+        const auto &os = outputTensors[0];
+        TORCH_CHECK_VALUE(
+            static_cast<int>(os.size()) == getSize(),
+            "torch-tbccl: invalid argument: allgather output list must have world_size (", getSize(), ") tensors (got ",
+            os.size(), ")");
+
+        in_buf = to_tbccl_buffer(in, true);
+        for (const auto &o : os)
+        {
+            const auto b = to_tbccl_buffer(o, true);
+            TORCH_CHECK_VALUE(
+                o.scalar_type() == in.scalar_type() && o.numel() == in.numel() && o.device() == in.device(),
+                "torch-tbccl: invalid argument: allgather outputs must match the input's dtype, numel and device");
+            views.push_back(b.view);
+        }
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("allgather", e.what());
+        throw;
+    }
     const auto &input = inputTensors[0];
     auto &outs = outputTensors[0];
-    TORCH_CHECK_VALUE(
-        static_cast<int>(outs.size()) == getSize(),
-        "torch-tbccl: invalid argument: allgather output list must have world_size (", getSize(), ") tensors (got ",
-        outs.size(), ")");
-
-    const auto in_buf = to_tbccl_buffer(input, true);
-    std::vector<tbccl::BufferView> views;
-    for (const auto &o : outs)
-    {
-        const auto b = to_tbccl_buffer(o, true);
-        TORCH_CHECK_VALUE(
-            o.scalar_type() == input.scalar_type() && o.numel() == input.numel() && o.device() == input.device(),
-            "torch-tbccl: invalid argument: allgather outputs must match the input's dtype, numel and device");
-        views.push_back(b.view);
-    }
 
     auto state = std::make_shared<WorkState>();
     state->tensors = outs;
@@ -269,7 +300,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::allgather(
     state->op_name = "allgather";
     state->trace = begin_trace("allgather", input, entry_ns);
     state->future = c10::make_intrusive<c10::ivalue::Future>(c10::ListType::create(c10::TensorType::get()));
-    if (in_buf.view.bytes == 0) return finish(state, c10d::OpType::ALLGATHER);
+    if (in_buf.view.bytes == 0 && getSize() == 1) return finish(state, c10d::OpType::ALLGATHER);
 
     std::lock_guard<std::mutex> lock(mutex_);
     require_peers(state->op_name.c_str());
@@ -293,25 +324,35 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::gather(
     std::vector<at::Tensor> &inputTensors,
     const c10d::GatherOptions &opts)
 {
-    TORCH_CHECK_VALUE(
-        inputTensors.size() == 1, "torch-tbccl: invalid argument: gather takes exactly one input tensor per rank");
-    TORCH_CHECK_VALUE(
-        opts.rootRank >= 0 && opts.rootRank < getSize(), "torch-tbccl: invalid argument: gather rootRank out of range");
+    // Every rank refuses a group that is not two ranks alike, so that check does not abort; every other refusal is this rank's alone (its own arguments) and
+    // does: the peer's half of the gather would otherwise wait for, or pair with, this rank's next point-to-point call.
     TORCH_CHECK_NOT_IMPLEMENTED(
         getSize() == 2, "torch-tbccl: unsupported operation: gather needs a 2-rank group (this group has ", getSize(), " ranks; rank ", getRank(), ")");
-    if (getRank() != opts.rootRank) return p2p(inputTensors, opts.rootRank, true);
-    TORCH_CHECK_VALUE(
-        outputTensors.size() == 1 && static_cast<int>(outputTensors[0].size()) == getSize(),
-        "torch-tbccl: invalid argument: gather on the root needs one output list of world_size tensors");
-    auto &outs = outputTensors[0];
-    const int peer = 1 - getRank();
-    TORCH_CHECK_VALUE(
-        outs[peer].scalar_type() == inputTensors[0].scalar_type() && outs[peer].numel() == inputTensors[0].numel() &&
-            outs[getRank()].numel() == inputTensors[0].numel(),
-        "torch-tbccl: invalid argument: gather outputs must match the input's dtype and numel");
-    outs[getRank()].copy_(inputTensors[0]);
-    std::vector<at::Tensor> slot{outs[peer]};
-    return p2p(slot, peer, false);
+    try
+    {
+        TORCH_CHECK_VALUE(
+            inputTensors.size() == 1, "torch-tbccl: invalid argument: gather takes exactly one input tensor per rank");
+        TORCH_CHECK_VALUE(
+            opts.rootRank >= 0 && opts.rootRank < getSize(), "torch-tbccl: invalid argument: gather rootRank out of range");
+        if (getRank() != opts.rootRank) return p2p(inputTensors, opts.rootRank, true);
+        TORCH_CHECK_VALUE(
+            outputTensors.size() == 1 && static_cast<int>(outputTensors[0].size()) == getSize(),
+            "torch-tbccl: invalid argument: gather on the root needs one output list of world_size tensors");
+        auto &outs = outputTensors[0];
+        const int peer = 1 - getRank();
+        TORCH_CHECK_VALUE(
+            outs[peer].scalar_type() == inputTensors[0].scalar_type() && outs[peer].numel() == inputTensors[0].numel() &&
+                outs[getRank()].numel() == inputTensors[0].numel(),
+            "torch-tbccl: invalid argument: gather outputs must match the input's dtype and numel");
+        outs[getRank()].copy_(inputTensors[0]);
+        std::vector<at::Tensor> slot{outs[peer]};
+        return p2p(slot, peer, false);
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("gather", e.what());
+        throw;
+    }
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::barrier(const c10d::BarrierOptions &)
@@ -464,6 +505,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupTBCCL::p2p(std::vector<at::Tensor> &t
 }
 
 // Collectives need at least two ranks; a one-rank group rejects them. Called under mutex_.
+void ProcessGroupTBCCL::reject_collective(const char *op, const char *why) noexcept
+{
+    if (getSize() < 2) return;
+    try
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (comm_) comm_->abort(std::string("torch-tbccl: ") + op + " rejected on rank " + std::to_string(getRank()) + ": " + why);
+    }
+    catch (...)
+    {
+    }
+}
+
 void ProcessGroupTBCCL::require_peers(const char *op) const
 {
     TORCH_CHECK_NOT_IMPLEMENTED(

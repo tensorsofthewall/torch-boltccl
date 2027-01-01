@@ -1,4 +1,4 @@
-"""Inspect a built torch-tbccl wheel WITHOUT importing it: required members, metadata, the compiled extension's dynamic dependencies and runtime search path.
+"""Inspect a built torch-boltccl wheel WITHOUT importing it: required members, metadata, the compiled extension's dynamic dependencies and runtime search path.
 
     python tools/package_inspect.py dist/torch_tbccl-*.whl [--json OUT] [--allow-local-platform]
 
@@ -18,7 +18,7 @@ import sys
 import tempfile
 import zipfile
 
-REQUIRED = ["torch_tbccl/__init__.py", "torch_tbccl/_version.py", "torch_tbccl/info.py"]
+REQUIRED = ["torch_tbccl/__init__.py", "torch_tbccl/_version.py", "torch_tbccl/info.py", "torch_tbccl/_loader.py", "torch_tbccl/_migration.py"]
 SYSTEM_DIRS = ("/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/local/cuda", "/opt/cuda", "/usr/local/lib")
 
 
@@ -67,7 +67,13 @@ def main():
             problems.append(f"missing module {m}")
     exts = [n for n in names if re.match(r"torch_tbccl/_C\..*\.(so|pyd)$", n)]
     if len(exts) != 1:
-        problems.append(f"expected exactly one compiled extension torch_tbccl/_C.*, found {exts}")
+        problems.append(f"expected exactly one TCP-capable compiled extension torch_tbccl/_C.*, found {exts}")
+    native_exts = [n for n in names if re.match(r"torch_tbccl/_C_native\..*\.(so|pyd)$", n)]
+    if len(native_exts) > 1:
+        problems.append(f"expected at most one native compiled extension torch_tbccl/_C_native.*, found {native_exts}")
+    report["native_core"] = bool(native_exts)
+    if any(re.search(r"(^|/)lib(ibverbs|rdmacm|mlx|nl-)", n) or "libibverbs" in n for n in names):
+        problems.append("the wheel vendors an RDMA library; the system libibverbs must be used (the provider has to match it)")
     meta = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
     if meta is None:
         problems.append("missing METADATA")
@@ -105,19 +111,27 @@ def main():
     if not any(n.endswith(".dist-info/WHEEL") for n in names):
         problems.append("missing WHEEL file")
 
-    if len(exts) == 1:
+    for ext_member, is_native in [(e, False) for e in exts[:1]] + [(e, True) for e in native_exts[:1]]:
         with tempfile.TemporaryDirectory() as d:
-            z.extract(exts[0], d)
-            so = os.path.join(d, exts[0])
+            z.extract(ext_member, d)
+            so = os.path.join(d, ext_member)
             needed, rpaths, ident = dynamic_info(so)
-            report["needed"], report["search_paths"], report["install_names"] = needed, rpaths, ident
+            key = "native" if is_native else "tcp"
+            report.setdefault("extensions", {})[key] = {"member": ext_member, "needed": needed, "search_paths": rpaths, "install_names": ident}
+            if not is_native:
+                report["needed"], report["search_paths"], report["install_names"] = needed, rpaths, ident
+            rdma = [n for n in needed if re.search(r"libibverbs|librdma", os.path.basename(n))]
+            if is_native and not rdma:
+                problems.append(f"{ext_member} does not depend on the system RDMA library; it is not a native core: {needed}")
+            if not is_native and rdma:
+                problems.append(f"{ext_member} (the TCP-only core) depends on an RDMA library: {rdma}; a host without it could not import the package")
             # TBCCL is linked statically: no dependency on a libtbccl at run time. Metal/Foundation/libobjc (system frameworks) belong to the macOS MPS adapter only.
             tbccl_deps = [n for n in needed if "tbccl" in os.path.basename(n)]
             if tbccl_deps:
                 problems.append(f"the extension depends on a shared libtbccl at run time: {tbccl_deps}")
             if sys.platform == "darwin":
                 # PyTorch's own libraries are found through the rpath of the installed torch package and must never be vendored into this wheel; everything else must be a system library
-                allowed = re.compile(r"^(/System/Library/|/usr/lib/|@rpath/(libtorch|libtorch_cpu|libtorch_python|libc10)\.dylib$)")
+                allowed = re.compile(r"^(/System/Library/|/usr/lib/|@rpath/(libtorch|libtorch_cpu|libtorch_python|libc10)\.dylib$)")  # /usr/lib/librdma.dylib is a system library
                 for n in needed:
                     if not allowed.match(n):
                         problems.append(f"dependency outside the system libraries and PyTorch's own: {n}")

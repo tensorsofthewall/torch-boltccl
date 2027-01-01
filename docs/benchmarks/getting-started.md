@@ -1,6 +1,6 @@
 # Getting started
 
-These commands run from a clone of this repository, in the Python environment that has torch-tbccl installed ([install](../getting-started/install.md)). The supported tuple is in the [compatibility matrix](https://tbccl.tensorsofthewall.com/en/latest/reference/compatibility-matrix.html): CPython 3.13, PyTorch 2.13.x, Linux x86-64 (CPU, CUDA 13) or macOS arm64 (CPU, MPS).
+These commands run from a clone of this repository, in the Python environment that has torch-boltccl installed ([install](../getting-started/install.md)). The supported tuple is in the [compatibility matrix](https://boltccl.tensorsofthewall.com/en/latest/reference/compatibility-matrix.html): CPython 3.13, PyTorch 2.13.x, Linux x86-64 (CPU, CUDA 13) or macOS arm64 (CPU, MPS).
 
 ## 1. Check what this environment can run
 
@@ -41,9 +41,9 @@ Each rank prints one line, `TBCCL_TORCH_BENCH {json}`, with its raw per-iteratio
 
 These two commands do not supervise the remote process, clean up after a crash, check link health or write a report. For anything beyond a quick look, use the runner.
 
-## 4. Through the TBCCL benchmark runner
+## 4. Through the BoltCCL benchmark runner
 
-In a TBCCL checkout, add this provider to a host of a configuration (all paths and addresses are yours):
+In a BoltCCL checkout, add this provider to a host of a configuration (all paths and addresses are yours):
 
 ```yaml
 hosts:
@@ -55,9 +55,9 @@ hosts:
 
 Then:
 
-<!-- doccheck: skip (runs from a TBCCL checkout; the runner is not in this repository) -->
+<!-- doccheck: skip (runs from a BoltCCL checkout; the runner is not in this repository) -->
 ```sh
-python3 -m benchmarks.suite providers my-config.yaml          # lists torch-tbccl with its version and state, per host
+python3 -m benchmarks.suite providers my-config.yaml          # lists torch-boltccl with its version and state, per host
 python3 -m benchmarks.suite run my-config.yaml --dry-run      # prints the commands; launches nothing
 python3 -m benchmarks.suite run my-config.yaml                # runs; add --allow-physical for a real link
 python3 -m benchmarks.suite report <RUN_ID>                   # Markdown, CSV and plots from your own run
