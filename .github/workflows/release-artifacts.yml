@@ -198,7 +198,7 @@ jobs:
           for d in parts/wheel-linux-x86_64 parts/wheel-macos-arm64; do
             w=$(ls $d/*.whl); cp "$w" release/
             coreargs=""; for c in $d/inputs/tbccl-*.tar.gz; do coreargs="$coreargs --core-archive $c"; done
-            python tools/release_metadata.py sbom "release/$(basename "$w")" --out "release/$(basename "$w").spdx.json" --repo torch-boltccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://torch-boltccl.tensorsofthewall.com/ $coreargs
+            python tools/release_metadata.py sbom "release/$(basename "$w")" --out "release/$(basename "$w").spdx.json" --repo torch-boltccl --commit "$GITHUB_SHA" --epoch "$EPOCH" --homepage https://boltccl.tensorsofthewall.com/projects/torch/ $coreargs
             python tools/release_metadata.py check-sbom "release/$(basename "$w").spdx.json" "release/$(basename "$w")"
           done
           python tools/release_metadata.py sums release

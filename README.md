@@ -91,7 +91,7 @@ The authoritative version table is the [current ecosystem status](https://boltcc
 
 ## Documentation
 
-Hosted documentation: https://torch-boltccl.tensorsofthewall.com/ (`stable` is the latest final release, numbered versions are earlier releases, and `latest` is development documentation built from `main`). Build it locally with `make docs`. Pages to start with: [installing](docs/getting-started/install.md), [quickstart](docs/getting-started/quickstart.md), [troubleshooting](docs/guides/troubleshooting.md).
+Hosted documentation: https://boltccl.tensorsofthewall.com/projects/torch/ (`stable` is the latest final release, numbered versions are earlier releases, and `latest` is development documentation built from `main`). Build it locally with `make docs`. Pages to start with: [installing](docs/getting-started/install.md), [quickstart](docs/getting-started/quickstart.md), [troubleshooting](docs/guides/troubleshooting.md).
 
 Questions, feedback and what to include in a report: [getting help](https://boltccl.tensorsofthewall.com/en/latest/project/getting-help.html). The projects collect [no telemetry](https://boltccl.tensorsofthewall.com/en/latest/project/privacy.html).
 

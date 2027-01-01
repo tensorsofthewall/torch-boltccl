@@ -16,8 +16,8 @@ torch-boltccl is a PyTorch `torch.distributed` backend named `"tbccl"`. It lets 
 <ul>
 <li class="tb-tbccl"><a href="https://boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span></a></li>
 <li class="tb-torch" aria-current="page"><span><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span><span class="tb-eco-here">This site</span></span></li>
-<li class="tb-vllm"><a href="https://vllm-boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
-<li class="tb-exo"><a href="https://exo-boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
+<li class="tb-vllm"><a href="https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
+<li class="tb-exo"><a href="https://boltccl.tensorsofthewall.com/projects/exo/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
 </ul>
 </nav>
 

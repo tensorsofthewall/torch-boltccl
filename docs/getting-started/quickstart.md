@@ -127,5 +127,5 @@ See the [DDP guide](../guides/ddp.md). To confirm a job really uses BoltCCL see 
 
 Once the two-host all-reduce passes on CPU tensors, the same link can carry the other integrations; each has its own prerequisites and none is needed for the all-reduce:
 
-- **vLLM** pipeline across a CUDA node and a Mac: the [vllm-boltccl quickstart](https://vllm-boltccl.tensorsofthewall.com/en/latest/getting-started/quickstart.html) (needs a local copy of a small model on both machines).
-- **Exo** across a Mac and a Linux CUDA host: the [exo-boltccl two-host guide](https://exo-boltccl.tensorsofthewall.com/en/latest/guides/two-host.html). A passing all-reduce does not prove Exo discovery works: Exo also needs IPv6 link-local multicast on the link.
+- **vLLM** pipeline across a CUDA node and a Mac: the [vllm-boltccl quickstart](https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/getting-started/quickstart.html) (needs a local copy of a small model on both machines).
+- **Exo** across a Mac and a Linux CUDA host: the [exo-boltccl two-host guide](https://boltccl.tensorsofthewall.com/projects/exo/en/latest/guides/two-host.html). A passing all-reduce does not prove Exo discovery works: Exo also needs IPv6 link-local multicast on the link.
