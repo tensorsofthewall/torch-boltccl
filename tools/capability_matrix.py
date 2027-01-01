@@ -9,7 +9,7 @@ whole case list in one process group. A case records what actually happened, nev
 
     PASS      the call returned and every element matched an independently computed reference (shapes: scalar, 1 element, 8 B, 64 B, 37 elements,
               2-D, 2 KiB, 16 KiB, 1 MiB)
-    REJECTED  the call raised before communicating (torch-boltccl: unsupported operation / invalid argument, or c10d's "does not support")
+    REJECTED  the call raised before communicating (torch-tbccl: unsupported operation / invalid argument, or c10d's "does not support")
     NA        not meaningful (a peer operation in a one-rank group)
     WRONG     the call returned but data differ from the reference
     ERROR     an unexpected exception
@@ -309,7 +309,7 @@ def worker(a):
                     elif rank == 1:
                         dist.recv(v, src=0)
                     else:
-                        raise ValueError("torch-boltccl: invalid argument: tensor must be contiguous (n/a rank)")
+                        raise ValueError("torch-tbccl: invalid argument: tensor must be contiguous (n/a rank)")
                 elif opname == "all_gather":
                     dist.all_gather([v.clone() for _ in range(world)], v)
             except Exception as e:  # noqa: BLE001
@@ -427,7 +427,7 @@ def worker(a):
         except Exception as e:  # noqa: BLE001
             msg = str(e).replace("\n", " ")
             low = msg.lower()
-            intentional = ("torch-boltccl: unsupported operation" in msg or "torch-boltccl: invalid argument" in msg or "does not support" in low
+            intentional = ("torch-tbccl: unsupported operation" in msg or "torch-tbccl: invalid argument" in msg or "does not support" in low
                            or "not implemented" in low or "not supported" in low
                            or "is not currently implemented for the mps device" in low  # Unsupported c10d ops on MPS fail in PyTorch's dispatcher
                            # A rejection that libtbccl decides (float16/bfloat16 at three or more ranks) aborts the group on every rank. A rank may see
