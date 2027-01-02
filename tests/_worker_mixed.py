@@ -1,4 +1,4 @@
-"""Collectives and point-to-point operations in flight TOGETHER on one process group, in the same and in OPPOSITE relative order on the ranks (libtbccl 0.5.1 wire 4
+"""Collectives and point-to-point operations in flight TOGETHER on one process group, in the same and in OPPOSITE relative order on the ranks (libboltccl 0.5.1 wire 4
 treats them as independent ordering domains; this replaces the packaging and capability-audit overlap guard test). Every payload is exact. Rank 0 may hold CUDA or MPS tensors (DEVICE_RANK0).
 
   W2: all_reduce / broadcast / all_gather / barrier each overlapped with an isend + irecv pair, 4 KiB / 1 MiB / 64 MiB, relative order same, opposite, mirrored
@@ -12,9 +12,9 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=120))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=120))
 rank, world = dist.get_rank(), dist.get_world_size()
 dev = torch.device(os.environ["DEVICE_RANK0"] if os.environ.get("DEVICE_RANK0") in ("cuda", "mps") and rank == 0 else "cpu")
 SIZES = [1 << 10, 1 << 18, 1 << 24]  # float32 elements: 4 KiB, 1 MiB, 64 MiB

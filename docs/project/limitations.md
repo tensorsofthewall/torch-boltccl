@@ -1,6 +1,6 @@
 # Known limitations
 
-The same categories are used in the other TBCCL projects' limitation pages. Core transport limits (TCP only, no direct CUDA-to-Metal DMA, no RDMA, no encryption) are in the [TBCCL limitations](https://tbccl.tensorsofthewall.com/en/latest/project/limitations.html).
+The same categories are used in the other BoltCCL projects' limitation pages. Core transport limits (TCP as the ordinary transport, an experimental two-rank native RDMA transport only where the Thunderbolt-RDMA driver is activated, no direct CUDA-to-Metal DMA, no encryption) are in the [BoltCCL limitations](https://boltccl.tensorsofthewall.com/en/latest/project/limitations.html).
 
 ## Unsupported
 
@@ -12,7 +12,7 @@ The same categories are used in the other TBCCL projects' limitation pages. Core
 | Non-contiguous or sparse tensors | rejected; the adapter never makes a hidden copy |
 | Recovery | none. After an abort or a peer failure the process group must be destroyed and recreated; retrying over the same store is not supported |
 | FSDP | not validated |
-| Python and PyTorch | CPython 3.13 and PyTorch 2.13.x only |
+| Python and PyTorch | CPython 3.13; PyTorch 2.13.0 validated, 2.14 and 2.16 source-compatible with build and test run pending, other series untested; a binary runs only on the series it was built for ([framework compatibility](../reference/framework-compatibility.md)) |
 | Linux with a CPU-only PyTorch | the Linux wheel needs the CUDA 13 build of PyTorch |
 | Platforms | Linux x86-64 and macOS arm64 only |
 
@@ -28,14 +28,14 @@ The same categories are used in the other TBCCL projects' limitation pages. Core
 
 | Issue | Detail |
 |---|---|
-| PyTorch MPS thread safety | PyTorch's `torch.mps.synchronize()` is not safe to call from two threads while one computes on MPS (a Metal assertion fires; it reproduces without TBCCL). Submit TBCCL operations on MPS tensors from one thread, and use CPU tensors for background side traffic |
-| No c10d kernels for MPS in PyTorch 2.13 | `import torch_tbccl` registers the supported operators for MPS itself, gated on the torch version and operator schemas |
+| PyTorch MPS thread safety | PyTorch's `torch.mps.synchronize()` is not safe to call from two threads while one computes on MPS (a Metal assertion fires; it reproduces without BoltCCL). Submit BoltCCL operations on MPS tensors from one thread, and use CPU tensors for background side traffic |
+| No c10d kernels for MPS in PyTorch (2.13, 2.14 and 2.16 examined) | `import torch_boltccl` registers the supported operators for MPS itself, gated on the torch series and operator schemas (2.13, 2.14, 2.16 known; MPS has only been run on 2.13) |
 
 ## Performance
 
 - Every MPS operation first runs a device-wide synchronize; no overlap with MPS compute is claimed.
 - CUDA tensors are staged through pinned host memory and travel over TCP; there is no direct GPU-to-GPU path.
-- Timings include the completion-thread handoff; `TORCH_TBCCL_TRACE=1` shows where time goes per collective.
+- Timings include the completion-thread handoff; `TORCH_BOLTCCL_TRACE=1` shows where time goes per collective.
 
 ## Operational workarounds
 

@@ -1,4 +1,4 @@
-"""Real DistributedDataParallel over the "tbccl" backend (examples/ddp_mlp.py), each run checked by the script against a single-process,
+"""Real DistributedDataParallel over the "boltccl" backend (examples/ddp_mlp.py), each run checked by the script against a single-process,
 non-distributed reference trained on the same global batch (per-step loss, gradient norm, final parameters, identical parameters on every rank).
 Runs go through the run_ranks fixture (env:// rendezvous) and, for the launcher tests, through `torchrun`."""
 import json
@@ -10,11 +10,12 @@ import sys
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
 from conftest import HERE
+from _results import assert_ranks_ok
 
 pytestmark = [pytest.mark.ddp, pytest.mark.multiprocess]
-HAS_CUDA = torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]
+HAS_CUDA = torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]
 needs_cuda = pytest.mark.skipif(not HAS_CUDA, reason="needs CUDA")
 SCRIPT = "../examples/ddp_mlp.py"
 
@@ -30,8 +31,7 @@ def results_of(outs):
 
 def run_ddp(run_ranks, world, *args, timeout=240, per_rank_env=None):
     rs = run_ranks(SCRIPT, world, timeout=timeout, args=args, per_rank_env=per_rank_env, extra_env={"OMP_NUM_THREADS": "2"})
-    for rank, (rc, out) in enumerate(rs):
-        assert rc == 0, f"rank {rank}:\n{out}"
+    assert_ranks_ok(rs)
     res = results_of([out for _, out in rs])
     assert all(r["ok"] for r in res), res
     assert all(r["ranks_identical"] for r in res) or any(r["device"].startswith("mps") for r in res), res  # MPS next to another device type is checked by tolerance (examples/ddp_mlp.py)
@@ -89,7 +89,7 @@ TORCHRUN = os.path.join(os.path.dirname(sys.executable), "torchrun")
 def test_torchrun_launch(nproc, cycles):
     # torchrun owns the store (agent store): with --cycles 3 every cycle re-initializes over the SAME store (the v2 stale-record regression).
     # --local-addr 127.0.0.1: torchrun otherwise registers the host's FQDN, which on a Mac whose hostname does not resolve (seen after a reboot) hangs the rendezvous.
-    env = dict(os.environ, TBCCL_LOCAL_ENDPOINT="127.0.0.1:0", OMP_NUM_THREADS="2")
+    env = dict(os.environ, BOLTCCL_LOCAL_ENDPOINT="127.0.0.1:0", OMP_NUM_THREADS="2")
     p = subprocess.run(
         [TORCHRUN, "--standalone", "--local-addr", "127.0.0.1", "--nproc-per-node", str(nproc), os.path.join(HERE, SCRIPT), "--steps", "4", "--cycles", str(cycles)],
         env=env, capture_output=True, text=True, timeout=240,
@@ -101,7 +101,7 @@ def test_torchrun_launch(nproc, cycles):
 
 @pytest.mark.parametrize("world", [2, 3])
 def test_ddp_with_concurrent_application_p2p_on_the_same_group(run_ranks, world):
-    # An application thread exchanges deterministic messages (isend/irecv) while DDP's backward runs its gradient all_reduces on the same ProcessGroupTBCCL.
+    # An application thread exchanges deterministic messages (isend/irecv) while DDP's backward runs its gradient all_reduces on the same ProcessGroupBOLTCCL.
     res = run_ddp(run_ranks, world, "--steps", "10", "--side-p2p", "60")
     assert all(r["side_p2p_ok"] and r["side_p2p_messages"] == 60 for r in res), res
 

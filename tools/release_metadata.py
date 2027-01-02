@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Release metadata for CI-built artifacts. This file is kept identical in the four TBCCL repositories.
+"""Release metadata for CI-built artifacts. This file is kept identical in the four BoltCCL repositories.
 
     release_metadata.py sums DIR                      write DIR/SHA256SUMS for every file in DIR (sorted, sha256sum format) and verify it
     release_metadata.py sbom ARTIFACT --out FILE ...  write an SPDX 2.3 JSON document that describes one artifact
     release_metadata.py check-sbom FILE ARTIFACT      sanity-check an SBOM against the artifact it describes
     release_metadata.py compare A B                   compare two wheels or archives member by member
 
-The SBOM names the artifact (SHA-256), its version and licence, the commit it was built from, what is statically linked into it (a TBCCL archive given with
+The SBOM names the artifact (SHA-256), its version and licence, the commit it was built from, what is statically linked into it (a BoltCCL archive given with
 --core-archive, and the static CUDA runtime when --bundles-cuda-runtime says it is in the artifact) and what it depends on at run time (the wheel's Requires-Dist).
 Everything is derived from the artifact and from flags; nothing is taken from the machine, so the output is the same wherever it is generated.
 """
@@ -49,15 +49,29 @@ def cmd_sums(args):
 
 
 def read_metadata(path):
-    """(kind, name, version, license, requires, extra) of a wheel, sdist or TBCCL native archive."""
+    """(kind, name, version, license, requires, extra) of a wheel, sdist or BoltCCL native archive."""
     if path.endswith(".whl"):
         z = zipfile.ZipFile(path)
         meta = z.read(next(n for n in z.namelist() if n.endswith(".dist-info/METADATA"))).decode()
         kind = "wheel"
-    elif path.endswith(".tar.gz") and os.path.basename(path).startswith("tbccl-"):
+    elif path.endswith(".zip"):  # a neutrally named archive of wheels (secondary torch series): described by its first wheel, inner wheels recorded with their digests
+        z = zipfile.ZipFile(path)
+        wheels = sorted(z.namelist())
+        if not wheels or not all(n.endswith(".whl") and "/" not in n for n in wheels):
+            sys.exit(f"{path}: a wheel archive must hold only wheels at its top level")
+        inner = {n: hashlib.sha256(z.read(n)).hexdigest() for n in wheels}
+        iz = zipfile.ZipFile(io.BytesIO(z.read(wheels[0])))
+        meta = iz.read(next(n for n in iz.namelist() if n.endswith(".dist-info/METADATA"))).decode()
+        versions = {re.search(r"^Version: (.+)$", zipfile.ZipFile(io.BytesIO(z.read(n))).read(next(m for m in zipfile.ZipFile(io.BytesIO(z.read(n))).namelist() if m.endswith(".dist-info/METADATA"))).decode(), re.M).group(1) for n in wheels}
+        if len(versions) != 1:
+            sys.exit(f"{path}: the wheels have different versions {sorted(versions)}")
+        get = lambda k: (re.search(rf"^{k}: (.+)$", meta, re.M) or [None, None])[1]
+        requires = [r for r in re.findall(r"^Requires-Dist: (.+)$", meta, re.M) if "extra ==" not in r]
+        return "wheel-archive", get("Name"), get("Version"), get("License-Expression") or get("License"), requires, {"wheels": inner}
+    elif path.endswith(".tar.gz") and os.path.basename(path).startswith("boltccl-"):
         t = tarfile.open(path)
-        info = json.load(t.extractfile(next(m for m in t.getmembers() if m.name.endswith("share/tbccl/BUILDINFO.json"))))
-        return "archive", "tbccl", info["public_version"], "Apache-2.0", [], info
+        info = json.load(t.extractfile(next(m for m in t.getmembers() if m.name.endswith("share/boltccl/BUILDINFO.json"))))
+        return "archive", "boltccl", info["public_version"], "Apache-2.0", [], info
     elif path.endswith(".tar.gz"):
         t = tarfile.open(path)
         meta = t.extractfile(next(m for m in t.getmembers() if m.name.endswith("/PKG-INFO"))).read().decode()
@@ -82,34 +96,48 @@ def cmd_sbom(args):
     main = {
         "SPDXID": "SPDXRef-Package-main", "name": name, "versionInfo": version, "supplier": "NOASSERTION", "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
         "checksums": [{"algorithm": "SHA256", "checksumValue": digest}], "licenseConcluded": lic or "NOASSERTION", "licenseDeclared": lic or "NOASSERTION",
-        "copyrightText": "NOASSERTION", "homepage": args.homepage or "NOASSERTION", "primaryPackagePurpose": "ARCHIVE" if kind != "wheel" else "LIBRARY",
+        "copyrightText": "NOASSERTION", "homepage": args.homepage or "NOASSERTION", "primaryPackagePurpose": "ARCHIVE" if kind not in ("wheel",) else "LIBRARY",
         "sourceInfo": f"{kind} {base} built from {args.repo}@{args.commit}", "comment": f"artifact file name: {base}",
     }
     if kind in ("wheel", "sdist"):
         main["externalRefs"] = [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": f"pkg:pypi/{name.lower().replace('_', '-')}@{version}"}]
     pkgs.append(main)
     rels.append({"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-main"})
+    if kind == "wheel-archive":
+        for wn, wd in sorted(info["wheels"].items()):
+            wp = {"SPDXID": spdx_id("Package-wheel-" + wn), "name": wn, "versionInfo": version, "supplier": "NOASSERTION", "downloadLocation": "NOASSERTION", "filesAnalyzed": False,
+                  "checksums": [{"algorithm": "SHA256", "checksumValue": wd}], "licenseConcluded": lic or "NOASSERTION", "licenseDeclared": lic or "NOASSERTION",
+                  "copyrightText": "NOASSERTION", "primaryPackagePurpose": "LIBRARY", "comment": "wheel stored in the archive under this exact file name"}
+            pkgs.append(wp)
+            rels.append({"spdxElementId": "SPDXRef-Package-main", "relationshipType": "CONTAINS", "relatedSpdxElement": wp["SPDXID"]})
+    if kind in ("wheel", "sdist"):
+        main["externalRefs"] = [{"referenceCategory": "PACKAGE-MANAGER", "referenceType": "purl", "referenceLocator": f"pkg:pypi/{name.lower().replace('_', '-')}@{version}"}]
+    pkgs.append(main)
+    rels.append({"spdxElementId": "SPDXRef-DOCUMENT", "relationshipType": "DESCRIBES", "relatedSpdxElement": "SPDXRef-Package-main"})
     licenses = []
-    core = None
-    if args.core_archive:
-        ckind, cname, cver, clic, _, cinfo = read_metadata(args.core_archive)
-        core = {"SPDXID": "SPDXRef-Package-tbccl-core", "name": "tbccl", "versionInfo": cver, "supplier": "NOASSERTION", "filesAnalyzed": False, "downloadLocation": "NOASSERTION",
+    licenses = []
+    cores = args.core_archive or []
+    for i, core_path in enumerate(cores):
+        # A wheel can carry more than one core (a TCP-only one and one with the native transport): one package each
+        ckind, cname, cver, clic, _, cinfo = read_metadata(core_path)
+        core = {"SPDXID": "SPDXRef-Package-boltccl-core" if len(cores) == 1 else spdx_id("Package-boltccl-core-" + os.path.basename(core_path)), "name": "boltccl", "versionInfo": cver, "supplier": "NOASSERTION", "filesAnalyzed": False, "downloadLocation": "NOASSERTION",
                 "licenseConcluded": "Apache-2.0", "licenseDeclared": "Apache-2.0", "copyrightText": "NOASSERTION",
-                "checksums": [{"algorithm": "SHA256", "checksumValue": sha256_file(args.core_archive)}],
-                "sourceInfo": f"native archive {os.path.basename(args.core_archive)} built from commit {cinfo.get('commit', 'unknown')}"}
+                "checksums": [{"algorithm": "SHA256", "checksumValue": sha256_file(core_path)}],
+                "sourceInfo": f"native archive {os.path.basename(core_path)} built from commit {cinfo.get('commit', 'unknown')}"}
         pkgs.append(core)
         rels.append({"spdxElementId": "SPDXRef-Package-main", "relationshipType": "STATIC_LINK", "relatedSpdxElement": core["SPDXID"]})
-        if args.bundles_cuda_runtime:
-            if not cinfo.get("cuda"):
-                sys.exit("--bundles-cuda-runtime needs a CUDA core archive")
-            cuda = {"SPDXID": "SPDXRef-Package-cuda-runtime-static", "name": "NVIDIA CUDA Runtime (static, libcudart_static)", "versionInfo": cinfo.get("cuda_toolkit", "NOASSERTION"),
-                    "supplier": "Organization: NVIDIA Corporation", "filesAnalyzed": False, "downloadLocation": "https://developer.nvidia.com/cuda-toolkit",
-                    "licenseConcluded": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "licenseDeclared": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "copyrightText": "NOASSERTION"}
-            pkgs.append(cuda)
-            rels.append({"spdxElementId": "SPDXRef-Package-main", "relationshipType": "STATIC_LINK", "relatedSpdxElement": cuda["SPDXID"]})
-            licenses.append({"licenseId": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "name": "NVIDIA CUDA Toolkit End User License Agreement",
-                             "extractedText": "The CUDA runtime is linked statically under the NVIDIA CUDA Toolkit End User License Agreement: https://docs.nvidia.com/cuda/eula/",
-                             "seeAlsos": ["https://docs.nvidia.com/cuda/eula/"]})
+    if args.bundles_cuda_runtime:
+        cinfo = next((read_metadata(c)[5] for c in cores if read_metadata(c)[5].get("cuda")), None)
+        if cinfo is None:
+            sys.exit("--bundles-cuda-runtime needs a CUDA core archive")
+        cuda = {"SPDXID": "SPDXRef-Package-cuda-runtime-static", "name": "NVIDIA CUDA Runtime (static, libcudart_static)", "versionInfo": cinfo.get("cuda_toolkit", "NOASSERTION"),
+                "supplier": "Organization: NVIDIA Corporation", "filesAnalyzed": False, "downloadLocation": "https://developer.nvidia.com/cuda-toolkit",
+                "licenseConcluded": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "licenseDeclared": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "copyrightText": "NOASSERTION"}
+        pkgs.append(cuda)
+        rels.append({"spdxElementId": "SPDXRef-Package-main", "relationshipType": "STATIC_LINK", "relatedSpdxElement": cuda["SPDXID"]})
+        licenses.append({"licenseId": "LicenseRef-NVIDIA-CUDA-Toolkit-EULA", "name": "NVIDIA CUDA Toolkit End User License Agreement",
+                         "extractedText": "The CUDA runtime is linked statically under the NVIDIA CUDA Toolkit End User License Agreement: https://docs.nvidia.com/cuda/eula/",
+                         "seeAlsos": ["https://docs.nvidia.com/cuda/eula/"]})
     for req in requires:
         m = re.match(r"([A-Za-z0-9_.\-]+)\s*(.*)", req)
         dep = {"SPDXID": spdx_id("Package-dep-" + m.group(1)), "name": m.group(1), "versionInfo": "NOASSERTION", "supplier": "NOASSERTION", "filesAnalyzed": False,
@@ -119,7 +147,7 @@ def cmd_sbom(args):
         rels.append({"spdxElementId": "SPDXRef-Package-main", "relationshipType": "DEPENDS_ON", "relatedSpdxElement": dep["SPDXID"]})
     doc = {"spdxVersion": "SPDX-2.3", "dataLicense": "CC0-1.0", "SPDXID": "SPDXRef-DOCUMENT", "name": f"{base}-sbom",
            "documentNamespace": f"https://github.com/tensorsofthewall/{args.repo}/spdx/{base}-{digest}",
-           "creationInfo": {"created": created, "creators": ["Tool: tbccl-release-metadata"]}, "packages": pkgs, "relationships": rels}
+           "creationInfo": {"created": created, "creators": ["Tool: boltccl-release-metadata"]}, "packages": pkgs, "relationships": rels}
     if licenses:
         doc["hasExtractedLicensingInfos"] = licenses
     with open(args.out, "w") as f:
@@ -132,7 +160,7 @@ def cmd_check_sbom(args):
     doc = json.load(open(args.sbom))
     problems = []
     digest = sha256_file(args.artifact)
-    kind, name, version, lic, requires, _ = read_metadata(args.artifact)
+    kind, name, version, lic, requires, info = read_metadata(args.artifact)
     main = next((p for p in doc.get("packages", []) if p.get("SPDXID") == "SPDXRef-Package-main"), None)
     if doc.get("spdxVersion") != "SPDX-2.3":
         problems.append("not an SPDX 2.3 document")
@@ -145,6 +173,10 @@ def cmd_check_sbom(args):
             problems.append("the artifact SHA-256 is not recorded")
         if main.get("licenseDeclared") in (None, "NOASSERTION"):
             problems.append("no declared licence")
+    if kind == "wheel-archive":
+        recorded = {p.get("name"): p.get("checksums", [{}])[0].get("checksumValue") for p in doc.get("packages", []) if p.get("SPDXID", "").startswith("SPDXRef-Package-wheel-")}
+        if recorded != info["wheels"]:
+            problems.append("the inner wheels and their SHA-256 in the SBOM differ from the archive")
     if not any(r.get("relationshipType") == "DESCRIBES" for r in doc.get("relationships", [])):
         problems.append("no DESCRIBES relationship")
     deps = {p["name"] for p in doc.get("packages", []) if p.get("SPDXID", "").startswith("SPDXRef-Package-dep-")}
@@ -201,7 +233,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("sums"); s.add_argument("dir"); s.set_defaults(f=cmd_sums)
     s = sub.add_parser("sbom"); s.add_argument("artifact"); s.add_argument("--out", required=True); s.add_argument("--repo", required=True); s.add_argument("--commit", required=True)
-    s.add_argument("--epoch", required=True, help="creation time, ISO 8601 UTC (use the commit time)"); s.add_argument("--homepage"); s.add_argument("--core-archive", help="the TBCCL native archive that is statically linked into the artifact")
+    s.add_argument("--epoch", required=True, help="creation time, ISO 8601 UTC (use the commit time)"); s.add_argument("--homepage"); s.add_argument("--core-archive", action="append", help="the BoltCCL native archive that is statically linked into the artifact")
     s.add_argument("--bundles-cuda-runtime", action="store_true", help="the artifact contains the static CUDA runtime (libcudart_static)"); s.set_defaults(f=cmd_sbom)
     s = sub.add_parser("check-sbom"); s.add_argument("sbom"); s.add_argument("artifact"); s.set_defaults(f=cmd_check_sbom)
     s = sub.add_parser("compare"); s.add_argument("a"); s.add_argument("b"); s.add_argument("--strict", action="store_true")

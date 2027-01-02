@@ -1,34 +1,35 @@
 #!/usr/bin/env python3
-"""Benchmark provider entry point for torch-tbccl (TBCCL benchmark provider protocol 1).
+"""Benchmark provider entry point for torch-boltccl (BoltCCL benchmark provider protocol 1).
 
     python provider.py describe     one JSON object on stdout: identity, protocol, workloads, requirements and what this environment provides
     python provider.py validate F   F is a JSON file with a workload configuration; prints {"ok": bool, "errors": [...]}
 
 Both operations are lightweight and self-contained: they import no framework, load no model, touch no device, start no server and open no network connection. They look
 framework packages up by metadata only. Logs go to stderr; stdout carries the JSON object and nothing else. The workload scripts in this directory are started by the
-TBCCL benchmark runner (``python -m benchmarks.suite``), which owns process supervision; run one directly for a standalone measurement (see the README in this directory).
+BoltCCL benchmark runner (``python -m benchmarks.suite``), which owns process supervision; run one directly for a standalone measurement (see the README in this directory).
 """
 from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import re
 import importlib.util
 import json
 import platform
 import sys
 
 PROTOCOL_VERSION = 1
-RESULT_SCHEMAS = ["tbccl-bench-result/1"]
-PROVIDER_ID = 'torch-tbccl'
-DISTRIBUTION = 'torch-tbccl'
+RESULT_SCHEMAS = ["boltccl-bench-result/1"]
+PROVIDER_ID = 'torch-boltccl'
+DISTRIBUTION = 'torch-boltccl'
 WORKLOADS = ['collectives', 'p2p', 'async', 'ddp']
 PLATFORMS = ['linux', 'darwin']
 MEMORY_KINDS = ['host', 'cuda', 'mps']
 DEVICE_PAIRINGS = ['cpu-cpu', 'cpu-cuda', 'cpu-mps', 'cuda-mps']
-REQUIRED_PACKAGES = [('torch', 'torch'), ('torch_tbccl', 'torch-tbccl')]
+REQUIRED_PACKAGES = [('torch', 'torch'), ('torch_boltccl', 'torch-boltccl')]
 OPTIONAL_PACKAGES = [('psutil', 'psutil')]
-REQUIRED_VERSIONS = {'python': '>=3.13,<3.14', 'torch': '>=2.13,<2.14', 'torch-tbccl': '>=0.2,<0.3', 'libtbccl': {'c_abi': [1], 'wire_protocol': [4]}}
-RUNTIME_CAPABILITIES = ["torch.distributed process group 'tbccl' (registered by torch_tbccl)",
+REQUIRED_VERSIONS = {'python': '>=3.13,<3.14', 'torch': 'the minor series torch-boltccl was built against (validated: 2.13.0; see framework compatibility)', 'torch-boltccl': '>=0.4,<0.5', 'libboltccl': {'c_abi': [2], 'wire_protocol': [4]}}
+RUNTIME_CAPABILITIES = ["torch.distributed process group 'boltccl' (registered by torch_boltccl)",
  'Gloo for the CPU baseline (cpu-cpu only)',
  'CUDA device for cuda pairings',
  'MPS device for mps pairings']
@@ -36,7 +37,7 @@ MODEL_CONFIGURATION = {'required': False, 'note': 'ddp builds a synthetic MLP fr
 CONFIGURATION_SCHEMA = {'type': 'object',
  'required': ['workload'],
  'properties': {'workload': {'type': 'string'},
-                'backend': {'type': 'string', 'enum': ['tbccl', 'gloo']},
+                'backend': {'type': 'string', 'enum': ['boltccl', 'gloo']},
                 'bytes': {'type': 'integer', 'minimum': 4},
                 'warmup': {'type': 'integer', 'minimum': 0},
                 'iterations': {'type': 'integer', 'minimum': 1},
@@ -64,8 +65,8 @@ def _has_module(name):
 
 
 def native_modules():
-    """SHA-256 and size of each compiled extension the installed distribution ships (the TBCCL library bundled in an adapter wheel is linked into it), so a result names the exact binary that ran and
-    not the TBCCL checkout it was compared with. None when the distribution is not installed; the file contents are only read, never loaded."""
+    """SHA-256 and size of each compiled extension the installed distribution ships (the BoltCCL library bundled in an adapter wheel is linked into it), so a result names the exact binary that ran and
+    not the BoltCCL checkout it was compared with. None when the distribution is not installed; the file contents are only read, never loaded."""
     try:
         dist = importlib.metadata.distribution(DISTRIBUTION)
     except importlib.metadata.PackageNotFoundError:
@@ -93,10 +94,16 @@ def availability():
             reasons.append(f"Python package '{distribution}' (module '{module}') is not installed in this interpreter")
     for module, distribution in OPTIONAL_PACKAGES:
         detected[distribution] = _version(distribution) if _has_module(module) else None
-    if _has_module("torch_tbccl") and _version("torch"):
+    if _has_module("torch_boltccl") and _version("torch"):
         major_minor = ".".join(_version("torch").split("+")[0].split(".")[:2])
-        if major_minor != "2.13":
-            reasons.append(f"torch {_version('torch')} is outside the supported series 2.13 (the compiled extension is tied to one torch minor series)")
+        # the extension is bound to the torch series it was built against; torch-boltccl records that series as its torch requirement (torch>=X.Y,<X.(Y+1))
+        bound = None
+        for requirement in importlib.metadata.requires("torch-boltccl") or []:
+            m = re.match(r"torch\s*(?:\(|>=|<)?.*?>=\s*(\d+\.\d+)", requirement) if requirement.startswith("torch") and "extra" not in requirement else None
+            if m:
+                bound = m.group(1)
+        if bound and major_minor != bound:
+            reasons.append(f"torch {_version('torch')} is not the series torch-boltccl was built for ({bound}); install the wheel for your series or rebuild against the installed torch")
     return {"status": "environment_missing" if reasons else "available", "reasons": reasons, "detected": detected}
 
 

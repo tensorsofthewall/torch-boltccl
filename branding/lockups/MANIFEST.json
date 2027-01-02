@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generator": "branding/tools/build_lockups.py",
-  "command": "python3 branding/tools/build_lockups.py --project torch-tbccl",
+  "command": "python3 branding/tools/build_lockups.py --project torch-boltccl",
   "tools": {
     "uharfbuzz": "0.56.3",
     "fonttools": "4.67.0"
@@ -21,12 +21,12 @@
     "note": "Text is converted to paths; no font data is embedded or distributed."
   },
   "mark": {
-    "source": "branding/logo/tbccl-mark.svg",
+    "source": "branding/logo/boltccl-mark.svg",
     "sha256": "aacd87aaf5709973eb6beed41b4b43ef2413697c59d51bd17081bd9c2d3282c4",
     "modified": false
   },
   "projects": {
-    "torch-tbccl": {
+    "torch-boltccl": {
       "accent": {
         "light": "#BF341A",
         "dark": "#FF9174"
@@ -34,17 +34,17 @@
     }
   },
   "files": {
-    "torch-tbccl-compact-dark.svg": "174b1c5be42d44839f3cae69783a02e6a499fbc61c7948e6b0c4056e81fa39cf",
-    "torch-tbccl-compact-light.svg": "c496ad1e509e5b95a9a717fb45791b111ca396925177c0b28701407533ef7939",
-    "torch-tbccl-compact-mono-black.svg": "6dc3397a8127e6e6a25132622783e60b6e18c666500be09109ecf8e780bf94a1",
-    "torch-tbccl-compact-mono-white.svg": "7f1ffc982dbe299183cefe86969635cd9a87ec0552f1bd9f36ccfbcf98b3b139",
-    "torch-tbccl-horizontal-dark.svg": "d006248ecc7a243e73c8e0da6f8450fceb71fdbf98f01c26f51fa629100d72d0",
-    "torch-tbccl-horizontal-light.svg": "6d788e960256f6fa1abd29bdf9f3d07bef1357aa6f2033317dd3880672797869",
-    "torch-tbccl-horizontal-mono-black.svg": "3605a686e8b7a44260c057d49e0e79c15cba57bfb74e0f5fa949e7e41961d2e8",
-    "torch-tbccl-horizontal-mono-white.svg": "2dcabf0920538547dd2bee4ec34f2d9f2b39b64eddb57534e5113f0d0b07a817",
-    "torch-tbccl-stacked-dark.svg": "a69df1a1b5dbfdb23ec2b953f0345cbb50249f3dddf9905eb24d7183087e4d6c",
-    "torch-tbccl-stacked-light.svg": "96fbc6cde0a221d3ccdc44de537250f31d2b349465458b66c3e39b1b3b613ae2",
-    "torch-tbccl-stacked-mono-black.svg": "d3b3ceb469696886f09eada83a705dba0b4941b8587c4f37c7bed9f9d1109d79",
-    "torch-tbccl-stacked-mono-white.svg": "4e618756745992c4f890a9d8cc9b17393c792192ac6dcb46ba6201de54018259"
+    "torch-boltccl-compact-dark.svg": "bc925e870321cd9fe7681f15eaa4287a8650479e03f834e252739f974c14704c",
+    "torch-boltccl-compact-light.svg": "12541c1bc51b4d4f61356b7c370995beb9911d13a8c71609cbc5a8afa2b00677",
+    "torch-boltccl-compact-mono-black.svg": "2024f694d876852474c9314d86ed1e2a848f2204fd7b687132533fc86fc5204c",
+    "torch-boltccl-compact-mono-white.svg": "30226ae6afff2c8aa0a52cf7f9792883e7bf4c9a3e3a08c1789d4e2a71637684",
+    "torch-boltccl-horizontal-dark.svg": "9a36f8c9a8b40932f3c4b90d27370ab611927a3c0ce29ec1b5f1b04374da6b94",
+    "torch-boltccl-horizontal-light.svg": "a59a96e050c89d3bc820b79ccf47f9e9f13ae3cd89174129de0f2740beba9b2a",
+    "torch-boltccl-horizontal-mono-black.svg": "13b822fe46299c8b035f81e5e65f7a8acc3328dd1ed8bde4d3db35bbf9d9202f",
+    "torch-boltccl-horizontal-mono-white.svg": "a6e75af1615921885b3677c83f2f4472a240504fe18a6a0509a481843d9e2a58",
+    "torch-boltccl-stacked-dark.svg": "5bdbe12bbc55a08aa4f8457d71c4a4977e40a25f70627b6225cc6b4b4dab1031",
+    "torch-boltccl-stacked-light.svg": "7b65ae129c20867a5198d9c9e302b5c7f0d54e6696b79ae86e03ea38983b3d87",
+    "torch-boltccl-stacked-mono-black.svg": "8366cd608d563dd159d6cb8bd1f482ea14cddc2dd554e4f7d5711566331d5084",
+    "torch-boltccl-stacked-mono-white.svg": "937be39f6b59d8e8046b3d3d01eafd0c0ee93232c9bcacaef2747fc626937350"
   }
 }

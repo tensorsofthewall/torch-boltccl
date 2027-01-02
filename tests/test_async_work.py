@@ -10,8 +10,7 @@ def run(run_two_ranks, mode, timeout=90):
 )
 def test_async_mode(run_two_ranks, mode):
     results = run(run_two_ranks, mode)
-    for rc, out in results:
-        assert rc == 0, out
+    assert_ranks_ok(results)
     assert [out.strip().splitlines()[-1] for _, out in results] == ["rank 0 ok", "rank 1 ok"]
 
 
@@ -25,17 +24,17 @@ def test_peer_death_propagates_failure_and_shuts_down_cleanly(run_two_ranks):
 # outstanding-Work counts, async variants of every asynchronous-capable operation, and resource growth (tests/_worker_async71.py).
 import torch  # noqa: E402
 
-import torch_tbccl  # noqa: E402
+import torch_boltccl  # noqa: E402
+from _results import assert_ranks_ok
 
-HAS_CUDA = torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]
-HAS_MPS = torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]
+HAS_CUDA = torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]
+HAS_MPS = torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]
 DEVICES = ["", pytest.param("cuda", marks=pytest.mark.skipif(not HAS_CUDA, reason="needs CUDA")), pytest.param("mps", marks=pytest.mark.skipif(not HAS_MPS, reason="needs MPS"))]
 
 
 def run71(run_two_ranks, mode, n=8, device="", timeout=180):
     results = run_two_ranks("_worker_async71.py", timeout=timeout, extra_env={"TEST_MODE": mode, "N": str(n), "DEVICE_RANK0": device})
-    for rc, out in results:
-        assert rc == 0, out
+    assert_ranks_ok(results)
     assert [out.strip().splitlines()[-1] for _, out in results] == ["rank 0 ok", "rank 1 ok"]
     return [out for _, out in results]
 

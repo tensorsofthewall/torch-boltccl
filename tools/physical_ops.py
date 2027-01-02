@@ -2,7 +2,7 @@
 over the Thunderbolt addresses, one process per host); everything is a handful of operations, not a benchmark.
 
     # host A (rank 0)                                       # host B (rank 1)
-    TBCCL_LOCAL_ENDPOINT=<A tb ip>:0 torchrun --nnodes 2    TBCCL_LOCAL_ENDPOINT=<B tb ip>:0 torchrun --nnodes 2 --node-rank 1 ...
+    BOLTCCL_LOCAL_ENDPOINT=<A tb ip>:0 torchrun --nnodes 2    BOLTCCL_LOCAL_ENDPOINT=<B tb ip>:0 torchrun --nnodes 2 --node-rank 1 ...
         --nproc-per-node 1 --node-rank 0 --master-addr <A tb ip> --master-port P tools/physical_ops.py --mode p2p
 
 --mode p2p        blocking send/recv in both directions + simultaneous isend/irecv, sizes 4 KiB / 1 MiB / 16 MiB (float32), payloads bit-compared
@@ -21,7 +21,7 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 p = argparse.ArgumentParser()
 p.add_argument("--mode", default="both", choices=["p2p", "allreduce", "both"])
@@ -30,7 +30,7 @@ p.add_argument("--repeats", type=int, default=3)
 p.add_argument("--json", default=None)
 a = p.parse_args()
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=120))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=120))
 rank, peer = dist.get_rank(), 1 - dist.get_rank()
 assert dist.get_world_size() == 2
 dev = torch.device("cuda" if a.cuda_rank == rank else "cpu")

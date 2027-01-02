@@ -14,3 +14,4 @@ AGENTS.local.md
 # Documentation build
 .venv-docs/
 docs/_build/
+torch_boltccl/_built_with.py

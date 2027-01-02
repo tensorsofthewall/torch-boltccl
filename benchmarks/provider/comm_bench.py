@@ -6,7 +6,7 @@ Operations (--op):
   broadcast         from --source to the other rank
   all_gather        one tensor of --bytes from each rank
   p2p_ack           --source sends --bytes with dist.send, the other rank receives and answers with a 1-byte CPU ACK; the source's time is
-                    "completion confirmed" (the same semantics as tbccl_tensor_transfer_bench end-to-end: includes the ACK's return trip)
+                    "completion confirmed" (the same semantics as boltccl_tensor_transfer_bench end-to-end: includes the ACK's return trip)
   isend_irecv_ack   as p2p_ack with isend/irecv and Work.wait(); submission and wait are timed separately
   p2p_rtt           ping-pong of --bytes both ways (the semantics of small_message_latency p2p)
 
@@ -27,7 +27,7 @@ import torch  # noqa: E402
 import torch.distributed as dist  # noqa: E402
 
 p = argparse.ArgumentParser()
-p.add_argument("--backend", default="tbccl", choices=["tbccl", "gloo"])
+p.add_argument("--backend", default="boltccl", choices=["boltccl", "gloo"])
 p.add_argument("--devices", default="cpu,cpu", help="device of rank 0 and rank 1 (cpu | cuda | mps)")
 p.add_argument("--op", required=True)
 p.add_argument("--bytes", type=int, required=True)
@@ -44,8 +44,8 @@ if a.op not in OPS:
     raise SystemExit(f"unknown --op {a.op!r}")
 if a.bytes < 4 or a.bytes % 4:
     raise SystemExit("--bytes must be a positive multiple of 4 (float32)")
-if a.backend == "tbccl":
-    import torch_tbccl  # noqa: F401
+if a.backend == "boltccl":
+    import torch_boltccl  # noqa: F401
 
 if a.backend == "gloo" and a.gloo_address:
     gopts = dist.ProcessGroupGloo._Options()
@@ -246,7 +246,7 @@ if dev.type != names[rank] and dev.type != torch.device(names[rank]).type:
     ok, detail = False, f"tensor ended on {dev}"
 dist.barrier()
 env = C.environment(a.backend)
-C.emit("TBCCL_TORCH_BENCH", {"schema": "tbccl-torch-bench/1", "kind": "comm", "rank": rank, "op": a.op, "backend": a.backend, "bytes": a.bytes, "dtype": "float32", "shape": [n],
+C.emit("BOLTCCL_TORCH_BENCH", {"schema": "boltccl-torch-bench/1", "kind": "comm", "rank": rank, "op": a.op, "backend": a.backend, "bytes": a.bytes, "dtype": "float32", "shape": [n],
                              "device": str(dev), "peer_device": names[peer], "source": src, "warmup": a.warmup, "iterations": a.iterations, "samples_us": samples, "flags": flags,
                              "cpu_seconds": cpu1 - cpu0, "wall_seconds": wall1 - wall0, "verify_ok": bool(ok), "verify_detail": detail, "connections": connections,
                              "expect_addresses": a.expect_addresses, "environment": env, "pid": os.getpid()})

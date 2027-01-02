@@ -1,12 +1,12 @@
-"""Inspect a built torch-tbccl wheel WITHOUT importing it: required members, metadata, the compiled extension's dynamic dependencies and runtime search path.
+"""Inspect a built torch-boltccl wheel WITHOUT importing it: required members, metadata, the compiled extension's dynamic dependencies and runtime search path.
 
-    python tools/package_inspect.py dist/torch_tbccl-*.whl [--json OUT] [--allow-local-platform]
+    python tools/package_inspect.py dist/torch_boltccl-*.whl [--json OUT] [--allow-local-platform]
 
 Fails (exit 1) on: a missing module / compiled extension / metadata / licence, a wheel tag that is not valid for publication (Linux: manylinux_*, never a bare linux_*;
-macOS: macosx_*_arm64) or does not match the running platform, a version that disagrees with torch_tbccl/_version.py, development files or build-machine paths in any member,
+macOS: macosx_*_arm64) or does not match the running platform, a version that disagrees with torch_boltccl/_version.py, development files or build-machine paths in any member,
 an extension that references the build
 directory (absolute RUNPATH/RPATH entries outside system library directories, or an absolute install name), or metadata that does not pin the torch series.
-It also fails on a run-time dependency on libtbccl, on Apple frameworks in a non-macOS wheel, and reports whether the macOS wheel links Metal (the MPS adapter).
+It also fails on a run-time dependency on libboltccl, on Apple frameworks in a non-macOS wheel, and reports whether the macOS wheel links Metal (the MPS adapter).
 What the wheel needs at run time is printed: the shared libraries the extension asks the loader for, and where it may look for them.
 """
 import argparse
@@ -18,7 +18,7 @@ import sys
 import tempfile
 import zipfile
 
-REQUIRED = ["torch_tbccl/__init__.py", "torch_tbccl/_version.py", "torch_tbccl/info.py"]
+REQUIRED = ["torch_boltccl/__init__.py", "torch_boltccl/_version.py", "torch_boltccl/info.py", "torch_boltccl/_loader.py"]
 SYSTEM_DIRS = ("/usr/lib", "/usr/lib64", "/lib", "/lib64", "/usr/local/cuda", "/opt/cuda", "/usr/local/lib")
 
 
@@ -65,9 +65,15 @@ def main():
     for m in REQUIRED:
         if m not in names:
             problems.append(f"missing module {m}")
-    exts = [n for n in names if re.match(r"torch_tbccl/_C\..*\.(so|pyd)$", n)]
+    exts = [n for n in names if re.match(r"torch_boltccl/_C\..*\.(so|pyd)$", n)]
     if len(exts) != 1:
-        problems.append(f"expected exactly one compiled extension torch_tbccl/_C.*, found {exts}")
+        problems.append(f"expected exactly one TCP-capable compiled extension torch_boltccl/_C.*, found {exts}")
+    native_exts = [n for n in names if re.match(r"torch_boltccl/_C_native\..*\.(so|pyd)$", n)]
+    if len(native_exts) > 1:
+        problems.append(f"expected at most one native compiled extension torch_boltccl/_C_native.*, found {native_exts}")
+    report["native_core"] = bool(native_exts)
+    if any(re.search(r"(^|/)lib(ibverbs|rdmacm|mlx|nl-)", n) or "libibverbs" in n for n in names):
+        problems.append("the wheel vendors an RDMA library; the system libibverbs must be used (the provider has to match it)")
     meta = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
     if meta is None:
         problems.append("missing METADATA")
@@ -76,8 +82,20 @@ def main():
         text = z.read(meta).decode()
     report["requires_dist"] = re.findall(r"^Requires-Dist: (.+)$", text, re.M)
     report["requires_python"] = (re.search(r"^Requires-Python: (.+)$", text, re.M) or [None, None])[1]
-    if not any(r.startswith("torch<2.14") or r.startswith("torch>=2.13") for r in report["requires_dist"]):
-        problems.append(f"metadata does not pin the torch series: {report['requires_dist']}")
+    # The torch requirement names the series the wheel was built against (setup.py writes it); it must agree with the local version: none for the PyPI target series,
+    # +torchX.Y for any other.
+    local = re.search(r"\+torch(\d+\.\d+)$", (re.search(r"^Version: (.+)$", text, re.M) or [None, ""])[1])
+    consts = {}
+    if "torch_boltccl/_version.py" in names:
+        exec(z.read("torch_boltccl/_version.py").decode(), consts)
+    built_series = local.group(1) if local else consts.get("BINARY_TARGET_TORCH_SERIES")
+    if built_series:
+        major, minor = (int(x) for x in built_series.split("."))
+        torch_reqs = [r for r in report["requires_dist"] if re.match(r"torch\b", r) and "extra" not in r]
+        if len(torch_reqs) != 1 or {x.strip() for x in torch_reqs[0][len("torch"):].split(",")} != {f">={major}.{minor}", f"<{major}.{minor + 1}"}:
+            problems.append(f"metadata does not bound the torch series to {built_series}: {report['requires_dist']}")
+    else:
+        problems.append("cannot determine the torch series of the wheel (no local version and no BINARY_TARGET_TORCH_SERIES)")
     py_tag, abi_tag, plats = parse_tags(a.wheel)
     report["tag"] = [py_tag, abi_tag, plats]
     want_py = f"cp{sys.version_info.major}{sys.version_info.minor}"
@@ -91,10 +109,10 @@ def main():
             problems.append(f"Linux wheel platform tag must be manylinux_*, got {plats} (a bare linux_x86_64 wheel cannot be published)")
     if not any(re.fullmatch(r".*\.dist-info/licenses/LICENSE", n) or re.fullmatch(r".*\.dist-info/LICENSE", n) for n in names):
         problems.append("the licence file is not in the wheel")
-    ver_in_name = os.path.basename(a.wheel).split("-")[1]
-    ver_src = re.search(r'__version__ = "([^"]+)"', z.read("torch_tbccl/_version.py").decode()) if "torch_tbccl/_version.py" in names else None
+    ver_in_name = os.path.basename(a.wheel).split("-")[1].split("+")[0]  # the public version; a local segment (+torchX.Y) names the torch series
+    ver_src = re.search(r'__version__ = "([^"]+)"', z.read("torch_boltccl/_version.py").decode()) if "torch_boltccl/_version.py" in names else None
     if not ver_src or ver_src.group(1) != ver_in_name:
-        problems.append(f"wheel version {ver_in_name} != torch_tbccl/_version.py {ver_src.group(1) if ver_src else None}")
+        problems.append(f"wheel version {ver_in_name} != torch_boltccl/_version.py {ver_src.group(1) if ver_src else None}")
     for n in names:
         if re.match(r"(tests|tools|docs|examples|csrc|\.github)/", n) or n.endswith((".pyc", ".o", ".a")):
             problems.append(f"development file in the wheel: {n}")
@@ -105,19 +123,27 @@ def main():
     if not any(n.endswith(".dist-info/WHEEL") for n in names):
         problems.append("missing WHEEL file")
 
-    if len(exts) == 1:
+    for ext_member, is_native in [(e, False) for e in exts[:1]] + [(e, True) for e in native_exts[:1]]:
         with tempfile.TemporaryDirectory() as d:
-            z.extract(exts[0], d)
-            so = os.path.join(d, exts[0])
+            z.extract(ext_member, d)
+            so = os.path.join(d, ext_member)
             needed, rpaths, ident = dynamic_info(so)
-            report["needed"], report["search_paths"], report["install_names"] = needed, rpaths, ident
-            # TBCCL is linked statically: no dependency on a libtbccl at run time. Metal/Foundation/libobjc (system frameworks) belong to the macOS MPS adapter only.
-            tbccl_deps = [n for n in needed if "tbccl" in os.path.basename(n)]
-            if tbccl_deps:
-                problems.append(f"the extension depends on a shared libtbccl at run time: {tbccl_deps}")
+            key = "native" if is_native else "tcp"
+            report.setdefault("extensions", {})[key] = {"member": ext_member, "needed": needed, "search_paths": rpaths, "install_names": ident}
+            if not is_native:
+                report["needed"], report["search_paths"], report["install_names"] = needed, rpaths, ident
+            rdma = [n for n in needed if re.search(r"libibverbs|librdma", os.path.basename(n))]
+            if is_native and not rdma:
+                problems.append(f"{ext_member} does not depend on the system RDMA library; it is not a native core: {needed}")
+            if not is_native and rdma:
+                problems.append(f"{ext_member} (the TCP-only core) depends on an RDMA library: {rdma}; a host without it could not import the package")
+            # BoltCCL is linked statically: no dependency on a libboltccl at run time. Metal/Foundation/libobjc (system frameworks) belong to the macOS MPS adapter only.
+            boltccl_deps = [n for n in needed if "boltccl" in os.path.basename(n)]
+            if boltccl_deps:
+                problems.append(f"the extension depends on a shared libboltccl at run time: {boltccl_deps}")
             if sys.platform == "darwin":
                 # PyTorch's own libraries are found through the rpath of the installed torch package and must never be vendored into this wheel; everything else must be a system library
-                allowed = re.compile(r"^(/System/Library/|/usr/lib/|@rpath/(libtorch|libtorch_cpu|libtorch_python|libc10)\.dylib$)")
+                allowed = re.compile(r"^(/System/Library/|/usr/lib/|@rpath/(libtorch|libtorch_cpu|libtorch_python|libc10)\.dylib$)")  # /usr/lib/librdma.dylib is a system library
                 for n in needed:
                     if not allowed.match(n):
                         problems.append(f"dependency outside the system libraries and PyTorch's own: {n}")

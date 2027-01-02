@@ -1,6 +1,6 @@
 #pragma once
 
-#include "work_tbccl.hpp"
+#include "work_boltccl.hpp"
 
 #include <condition_variable>
 #include <deque>
@@ -9,11 +9,11 @@
 #include <thread>
 #include <vector>
 
-namespace torch_tbccl
+namespace torch_boltccl
 {
 
 // Exactly one persistent thread per process group. Waits, in FIFO order,
-// for each submitted TBCCL operation and completes (or fails) its c10
+// for each submitted BoltCCL operation and completes (or fails) its c10
 // Future from C++; it never touches the Python API. It also owns a
 // reference to each WorkState until completion, which is what keeps tensors
 // alive when the user drops the Work handle early.
@@ -45,4 +45,4 @@ private:
     std::thread thread_;
 };
 
-} // namespace torch_tbccl
+} // namespace torch_boltccl

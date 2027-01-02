@@ -1,17 +1,17 @@
-"""One rank: TORCH_TBCCL_TRACE records a coherent per-collective timeline."""
+"""One rank: TORCH_BOLTCCL_TRACE records a coherent per-collective timeline."""
 import os
 from datetime import timedelta
 
 import torch
 import torch.distributed as dist
 
-import torch_tbccl
+import torch_boltccl
 
-want = os.environ.get("TORCH_TBCCL_TRACE") == "1"
-assert torch_tbccl.trace_enabled() == want
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+want = os.environ.get("TORCH_BOLTCCL_TRACE") == "1"
+assert torch_boltccl.trace_enabled() == want
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
-torch_tbccl.trace_reset()
+torch_boltccl.trace_reset()
 
 x = torch.ones(1000)
 w = dist.all_reduce(x, async_op=True)
@@ -21,7 +21,7 @@ dist.broadcast(b, src=0)
 outs = [torch.zeros(10, dtype=torch.int64) for _ in range(2)]
 dist.all_gather(outs, b)
 
-ev = torch_tbccl.trace_events()
+ev = torch_boltccl.trace_events()
 if not want:
     assert ev == [], ev
 else:

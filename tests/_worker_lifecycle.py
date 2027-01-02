@@ -13,7 +13,7 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 from _procinfo import fd_count, os_threads, rss_mb
 
 mode = os.environ["TEST_MODE"]
@@ -36,7 +36,7 @@ def snapshot():
 
 
 def one_cycle(k):
-    dist.init_process_group("tbccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
+    dist.init_process_group("boltccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
     x = torch.full((1024,), float(rank + 1 + k), device=dev)
     dist.all_reduce(x)
     assert x[0].item() == sum(r + 1 + k for r in range(world))
@@ -62,7 +62,7 @@ if mode == "cycles":
     points["end"] = snapshot()
 else:
     n, warm = int(os.environ["GROUPS"]), 5
-    dist.init_process_group("tbccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
+    dist.init_process_group("boltccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
     dist.all_reduce(torch.ones(8, device=dev))
     for k in range(n):
         g = dist.new_group(list(range(world)))

@@ -1,7 +1,7 @@
 """One rank of a low-precision reduction scenario (the low-precision datatype work): float16 / bfloat16 / int8 / uint8 SUM all_reduce through torch.distributed.
 
 CUDA_RANKS (default none) lists the ranks whose tensors live on the GPU; the others use CPU. Expected results are computed with torch on CPU from
-both ranks' (regenerated) contributions: 16-bit floats = widen to float32, add, round once (the TBCCL semantics); integers wrap modulo 2^N.
+both ranks' (regenerated) contributions: 16-bit floats = widen to float32, add, round once (the BoltCCL semantics); integers wrap modulo 2^N.
 """
 import os
 import time
@@ -10,11 +10,11 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
 cuda_ranks = {int(r) for r in os.environ.get("CUDA_RANKS", "").split(",") if r}
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 on_gpu = rank in cuda_ranks
 dev = torch.device("cuda", 0) if on_gpu else torch.device("cpu")
@@ -63,8 +63,8 @@ def check(dtype, shape, seed, async_op):
 
 
 def warmup(dtype):
-    # TBCCL's first CUDA collective pays lazy setup (staging allocation, stream creation); without this the producer delay in "stream" mode could
-    # elapse before TBCCL even starts, hiding a missing dependency.
+    # BoltCCL's first CUDA collective pays lazy setup (staging allocation, stream creation); without this the producer delay in "stream" mode could
+    # elapse before BoltCCL even starts, hiding a missing dependency.
     w = torch.ones(1 << 18, dtype=dtype, device=dev)
     dist.all_reduce(w)
     dist.all_reduce(w)
@@ -152,10 +152,14 @@ elif mode == "errors":
         for op, name in ((dist.ReduceOp.PRODUCT, "PRODUCT"), (dist.ReduceOp.MIN, "MIN"), (dist.ReduceOp.MAX, "MAX")):
             label = str(dtype).replace("torch.", "")
             promptly(NotImplementedError, f"dtype={label} op={name} (supported ops: SUM)", lambda: dist.all_reduce(torch.ones(8, dtype=dtype, device=dev), op=op))
-    # the group is still usable after the rejected calls
+    # a collective the adapter refuses on this rank's own arguments aborts the group (no peer may pair its copy of it with a later call)
     x = torch.full((16,), float(rank + 1), dtype=torch.float16, device=dev)
-    dist.all_reduce(x)
-    assert torch.equal(x.cpu(), torch.full((16,), 3.0, dtype=torch.float16))
+    try:
+        dist.all_reduce(x)
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), e
+    else:
+        raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 else:
     raise SystemExit(f"unknown TEST_MODE {mode}")

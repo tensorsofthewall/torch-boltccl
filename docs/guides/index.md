@@ -7,6 +7,7 @@ orphan: true
 ```{toctree}
 :maxdepth: 1
 
+native-transport
 ddp
 mps
 verify-active

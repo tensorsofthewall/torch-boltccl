@@ -8,7 +8,7 @@ import os
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
 
 pytestmark = pytest.mark.multiprocess
 TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "capability_matrix.py")
@@ -16,9 +16,9 @@ spec = importlib.util.spec_from_file_location("capability_matrix", TOOL)
 matrix = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(matrix)
 
-HAS_CUDA = torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]
+HAS_CUDA = torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]
 needs_cuda = pytest.mark.skipif(not HAS_CUDA, reason="needs CUDA")
-HAS_MPS = torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]
+HAS_MPS = torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]
 needs_mps = pytest.mark.skipif(not HAS_MPS, reason="needs MPS")
 CONFIGS = [
     ("cpu", 1), ("cpu", 2), ("cpu", 3), ("cpu", 4),

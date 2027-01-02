@@ -1,6 +1,6 @@
 #pragma once
 
-// Opt-in (TORCH_TBCCL_TRACE=1) per-collective timeline recorded in memory and read back after the
+// Opt-in (TORCH_BOLTCCL_TRACE=1) per-collective timeline recorded in memory and read back after the
 // measured region; there is no I/O on the hot path and no behavior change when disabled. Timestamps
 // are CLOCK_MONOTONIC-style nanoseconds of THIS process: never subtract them across machines.
 //
@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 
-namespace torch_tbccl
+namespace torch_boltccl
 {
 
 std::uint64_t trace_now_ns();
@@ -49,4 +49,4 @@ void trace_reset();
 std::shared_ptr<TraceRecord> trace_begin(const char *op, std::uint64_t bytes, const std::string &device);
 std::vector<std::shared_ptr<TraceRecord>> trace_snapshot();
 
-} // namespace torch_tbccl
+} // namespace torch_boltccl

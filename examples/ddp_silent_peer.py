@@ -1,8 +1,8 @@
-"""DDP over torch-tbccl with a silent (alive, not participating) peer, released by an explicit abort.
+"""DDP over torch-boltccl with a silent (alive, not participating) peer, released by an explicit abort.
 
 Rank 1 completes one healthy DDP step, then stops participating but stays alive. Rank 0 enters its next backward (blocked on
 the gradient all-reduce) and a control thread aborts the process group after --abort-after seconds. Rank 0 must see backward raise,
-tear down in bounded time and exit normally. Launch like ddp_train.py. A c10d Store key (not TBCCL's socket) sequences the ranks.
+tear down in bounded time and exit normally. Launch like ddp_train.py. A c10d Store key (not BoltCCL's socket) sequences the ranks.
 """
 import argparse
 import datetime
@@ -16,7 +16,7 @@ import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 p = argparse.ArgumentParser()
 p.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
@@ -24,7 +24,7 @@ p.add_argument("--abort-after", type=float, default=1.0)
 p.add_argument("--width", type=int, default=256)
 args = p.parse_args()
 
-dist.init_process_group("tbccl", timeout=datetime.timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=datetime.timedelta(seconds=60))
 rank = dist.get_rank()
 store = dist.distributed_c10d._get_default_store()
 dev = torch.device(args.device)

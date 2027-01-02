@@ -1,11 +1,11 @@
-"""PyTorch MPS tensors through ProcessGroupTBCCL, one scenario per TEST_MODE. Two ranks on loopback: rank MPS_RANK (default 1) holds MPS tensors,
+"""PyTorch MPS tensors through ProcessGroupBOLTCCL, one scenario per TEST_MODE. Two ranks on loopback: rank MPS_RANK (default 1) holds MPS tensors,
 the other rank holds CPU tensors (CPU<->MPS; MPS<->MPS on one GPU is not required). Every payload is bit-compared.
 
   p2p          blocking send/recv in both directions, then simultaneous isend/irecv, 4 KiB / 1 MiB / 16 MiB float32
-  dtypes       byte transport (send/recv, broadcast, all_gather) for every dtype MPS can create; reductions for the dtypes TBCCL reduces; rejected dtypes
+  dtypes       (ends by aborting the group) byte transport (send/recv, broadcast, all_gather) for every dtype MPS can create; reductions for the dtypes BoltCCL reduces; rejected dtypes
   offset       a contiguous slice with a non-zero storage offset is sent / received / reduced; the rest of the backing allocation is untouched
   lifetime     the tensor is dropped (and gc'd) right after isend / irecv: the Work keeps the Metal storage alive
-  noncontig    transposed and strided MPS tensors raise the same 'must be contiguous' error as CPU/CUDA, nothing is communicated
+  noncontig    (ends by aborting the group) transposed and strided MPS tensors raise the same 'must be contiguous' error as CPU/CUDA, nothing is communicated
   collectives  broadcast (both roots), all_reduce SUM, all_gather, gather, barrier at three sizes; results stay on their device and are usable by the next MPS kernel
 """
 import gc
@@ -16,10 +16,10 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 peer = 1 - rank
 MPS_RANK = int(os.environ.get("MPS_RANK", "1"))
@@ -117,6 +117,9 @@ def dtypes():
         dist.all_reduce(x)
         check_device(x)
         assert torch.equal(x.cpu(), torch.full((256,), 3, dtype=dt)), f"all_reduce {dt}"
+    from _sync import store_barrier
+
+    store_barrier("before-rejection")  # no rank may still be inside the all_reduce above when a peer aborts the group
     for dt in (torch.int16, torch.bool):
         try:
             dist.all_reduce(torch.ones(8, dtype=dt, device=dev))
@@ -196,9 +199,6 @@ def noncontig():
                 assert "tensor must be contiguous" in str(e), str(e)
             else:
                 raise AssertionError(f"{what} accepted a {name}")
-    y = torch.ones(8, device=dev)
-    dist.all_reduce(y)  # the group is still healthy and in step
-    assert y[0].item() == 2.0
 
 
 def collectives():
@@ -231,7 +231,17 @@ def collectives():
 
 
 globals()[mode]()
-dist.barrier()
+if mode in ("dtypes", "noncontig"):
+    # These scenarios end with collectives this rank refused on its own arguments: the adapter aborts the group on every rank (a peer must not pair its
+    # copy of a refused call with this rank's next one), so the next collective fails instead of completing.
+    try:
+        dist.barrier()
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), str(e)
+    else:
+        raise AssertionError("a collective after a rejected collective completed")
+else:
+    dist.barrier()
 dist.destroy_process_group()
 print(f"rank {rank} ok", flush=True)
 sys.exit(0)

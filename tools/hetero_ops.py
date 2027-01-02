@@ -18,7 +18,7 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 p = argparse.ArgumentParser()
 p.add_argument("--devices", default="cpu,cpu")
@@ -27,7 +27,7 @@ p.add_argument("--repeats", type=int, default=3)
 p.add_argument("--json", default=None)
 a = p.parse_args()
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=120))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=120))
 rank, peer = dist.get_rank(), 1 - dist.get_rank()
 assert dist.get_world_size() == 2
 names = a.devices.split(",")
@@ -108,7 +108,7 @@ def allreduce():
 
 def mixed():
     """An async fp32 all_reduce and a simultaneous isend/irecv pair in flight together on one group, 4 KiB and 1 MiB, with the SAME relative order on both ranks and
-    with the two OPPOSITE orders (rank 0 collective first / rank 1 P2P first, then the mirror). Collectives and P2P are independent ordering domains in libtbccl wire 4."""
+    with the two OPPOSITE orders (rank 0 collective first / rank 1 P2P first, then the mirror). Collectives and P2P are independent ordering domains in libboltccl wire 4."""
     res = {}
     for label, n in (("4KiB", 1 << 10), ("1MiB", 1 << 18)):
         for order in ("same", "opposite", "mirror"):

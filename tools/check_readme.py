@@ -13,10 +13,10 @@ What is checked (and nothing about wording, heading order or length):
 * the current package version, C ABI and wire protocol of `compatibility.json` appear;
 * every integration tag or fork tag the README names also appears in `compatibility.json` or in the compatibility page;
 * the links that every README owes its reader exist (limitations, troubleshooting, compatibility, contributing, license) and the project's own entry points are named
-  (`"tbccl"` for torch-tbccl, `VLLM_TBCCL_ENABLE` for vllm-tbccl, `MlxTbccl` for exo-tbccl, `TBCCL::tbccl_c` for tbccl);
+  (`"boltccl"` for torch-boltccl, `VLLM_BOLTCCL_ENABLE` for vllm-boltccl, `MlxBoltccl` for exo-boltccl, `BoltCCL::boltccl_c` for boltccl);
 * no internal planning wording, plan paths or session identifiers.
 
-The same file is used by all four TBCCL repositories.
+The same file is used by all four BoltCCL repositories.
 """
 from __future__ import annotations
 
@@ -28,19 +28,23 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SITES = ("tbccl", "torch-tbccl", "vllm-tbccl", "exo-tbccl")
-OWN_URL = re.compile(r"https://(?:(?P<site>[a-z-]+)\.tensorsofthewall\.com/en/(?P<ver>latest|stable|v[\w.]+)/(?P<path>[^\s)\]>\"'`]*)|github\.com/tensorsofthewall/[^\s)\]>\"'`]+)")
+SITES = ("boltccl", "torch-boltccl", "vllm-boltccl", "exo-boltccl")
+# One hostname, one Read the Docs subproject per adapter (and the driver): https://boltccl.tensorsofthewall.com/projects/<sub>/en/<version>/
+DOCS_HOST = "https://boltccl.tensorsofthewall.com/"
+SUBPROJECT = {"boltccl": "", "torch-boltccl": "projects/torch/", "vllm-boltccl": "projects/vllm/", "exo-boltccl": "projects/exo/", "thunderbolt-rdma": "projects/rdma/"}
+SITE_OF = {v: k for k, v in SUBPROJECT.items()}
+OWN_URL = re.compile(r"https://(?:(?P<host>[a-z-]+)\.tensorsofthewall\.com/(?P<sub>projects/[a-z]+/)?en/(?P<ver>latest|stable|v[\w.]+)/(?P<path>[^\s)\]>\"'`]*)|github\.com/tensorsofthewall/[^\s)\]>\"'`]+)")
 REQUIRED_TOKENS = {
-    "tbccl": ["TBCCL::tbccl_c", "tbccl-info"],
-    "torch-tbccl": ['"tbccl"', "torch_tbccl", "--no-deps"],
-    "vllm-tbccl": ["VLLM_TBCCL_ENABLE", "vllm_tbccl", "v0.31.0-tbccl1"],
-    "exo-tbccl": ["MlxTbccl", "exo_tbccl", "tbccl-integration-v2"],
+    "boltccl": ["BoltCCL::boltccl_c", "boltccl-info"],
+    "torch-boltccl": ['"boltccl"', "torch_boltccl", "--no-deps"],
+    "vllm-boltccl": ["VLLM_BOLTCCL_ENABLE", "vllm_boltccl", "v0.31.0-tbccl1"],
+    "exo-boltccl": ["MlxBoltccl", "exo_boltccl", "tbccl-integration-v2"],
 }
 REQUIRED_LINKS = {
-    "tbccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility-matrix.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
-    "torch-tbccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
-    "vllm-tbccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
-    "exo-tbccl": ["docs/project/limitations.md", "docs/guides/discovery-troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
+    "boltccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility-matrix.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
+    "torch-boltccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
+    "vllm-boltccl": ["docs/project/limitations.md", "docs/guides/troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
+    "exo-boltccl": ["docs/project/limitations.md", "docs/guides/discovery-troubleshooting.md", "docs/reference/compatibility.md", "CONTRIBUTING.md", "docs/development/code-map.md", "LICENSE"],
 }
 INTERNAL = re.compile(r"(?i)\bphase [a-f]\b|\.local/plans|claude\.ai|session_[0-9A-Za-z]{8}|Claude-Session")
 
@@ -88,8 +92,9 @@ def problems(root=ROOT):
             out.append(f"the README links to {t}, which does not exist")
 
     # release assets and versions
-    templates = compat.get("release_assets", [])
-    allowed = [re.compile("^" + re.escape(t).replace(r"\{version\}", re.escape(version)) + "$") for t in templates]
+    # wheels of the other torch series are GitHub-release assets with a local version, attached only inside their ZIP archives: the archives and their inner wheel names are named too
+    templates = compat.get("release_assets", []) + [a["name"] for a in compat.get("secondary_wheel_archives", [])] + [w for a in compat.get("secondary_wheel_archives", []) for w in a["wheels"]]
+    allowed = [re.compile("^" + re.escape(t).replace(r"\{version\}", re.escape(version)) + "$") for t in templates + ["SHA256SUMS"]]
     own = re.escape(f"github.com/tensorsofthewall/{project}/releases/download/v")
     for v in sorted(set(re.findall(rf"{own}(\d+\.\d+\.\d+(?:rc\d+)?)", text))):
         if v != version:
@@ -97,11 +102,11 @@ def problems(root=ROOT):
     for v, asset in re.findall(rf"{own}(\d+\.\d+\.\d+(?:rc\d+)?)/([^\s)\"'`]+)", text):
         if v == version and not any(a.match(asset) for a in allowed):
             out.append(f"the release asset {asset} is not one of the release_assets of compatibility.json")
-    for v, tail in re.findall(r"\b(?:tbccl|torch_tbccl|vllm_tbccl|exo_tbccl)-(\d+\.\d+\.\d+(?:rc\d+)?)-([\w.-]+\.(?:whl|tar\.gz))", text):
-        name = re.search(rf"(?:tbccl|torch_tbccl|vllm_tbccl|exo_tbccl)-{re.escape(v)}-{re.escape(tail)}", text).group(0)
-        if project == "tbccl" and not name.startswith("tbccl-"):
+    for v, loc, tail in re.findall(r"\b(?:boltccl|torch_boltccl|vllm_boltccl|exo_boltccl)-(\d+\.\d+\.\d+(?:rc\d+)?)((?:\+torch\d+\.\d+)?)-([\w.-]+\.(?:whl|tar\.gz))", text):
+        name = re.search(rf"(?:boltccl|torch_boltccl|vllm_boltccl|exo_boltccl)-{re.escape(v + loc)}-{re.escape(tail)}", text).group(0)
+        if project == "boltccl" and not name.startswith("boltccl-"):
             continue
-        if project != "tbccl" and not name.startswith(project.replace("-", "_") + "-"):
+        if project != "boltccl" and not name.startswith(project.replace("-", "_") + "-"):
             continue
         if v != version:
             out.append(f"{name} names version {v}, but the package version is {version}")
@@ -113,7 +118,7 @@ def problems(root=ROOT):
     # protocol values
     abi = compat.get("c_abi", {}).get("version")
     wire = compat.get("wire_protocol", {}).get("version")
-    req = compat.get("requires_tbccl") or (compat.get("requires") or {}).get("tbccl") or {}  # exo-tbccl records only the C ABI: its wire protocol is not checked here
+    req = compat.get("requires_boltccl") or (compat.get("requires") or {}).get("boltccl") or {}  # exo-boltccl records only the C ABI: its wire protocol is not checked here
     abi = abi if abi is not None else (req.get("c_abi") or [None])[0]
     wire = wire if wire is not None else (req.get("wire_protocol") or [None])[0]
     if abi is not None and not re.search(rf"C ABI\W{{0,4}}(?:version )?\*{{0,2}}{abi}\b", text):
@@ -123,9 +128,9 @@ def problems(root=ROOT):
 
     # tags and pins named in the README exist in the compatibility facts
     facts = json.dumps(compat)
-    page = root / "docs" / "reference" / ("compatibility-matrix.md" if project == "tbccl" else "compatibility.md")
+    page = root / "docs" / "reference" / ("compatibility-matrix.md" if project == "boltccl" else "compatibility.md")
     facts += page.read_text(encoding="utf-8") if page.is_file() else ""
-    for tag in sorted(set(re.findall(r"\btbccl-integration-v\d+\b|\bv\d+\.\d+\.\d+-tbccl\d+\b", text))):
+    for tag in sorted(set(re.findall(r"\bboltccl-integration-v\d+\b|\bv\d+\.\d+\.\d+-boltccl\d+\b", text))):
         if tag not in facts:
             out.append(f"the README names {tag}, which neither compatibility.json nor the compatibility page records")
 
@@ -136,16 +141,17 @@ def problems(root=ROOT):
     for link in REQUIRED_LINKS[project]:
         if not re.search(rf"\]\({re.escape(link)}[#)]|`{re.escape(link)}`|\b{re.escape(link)}\b", text):
             out.append(f"the README does not link to {link}")
-    if f"https://{project}.tensorsofthewall.com/" not in text:
+    if DOCS_HOST + SUBPROJECT[project] not in text:
         out.append("the README does not link to the hosted documentation")
     if not re.search(r"(?m)^## Independence\s*$", text) or not re.search(r"(?m)^## License\s*$", text):
         out.append("the README lacks its License or Independence section")
 
     # own URLs: right host, no stray version, no .md pages
     for m_ in OWN_URL.finditer(text):
-        if m_.group("site") and m_.group("site") not in SITES:
+        site = m_.group("host") and (SITE_OF.get(m_.group("sub") or "") if m_.group("host") == "boltccl" else None)
+        if m_.group("host") and site is None:
             out.append(f"{m_.group(0)} names an unknown documentation site")
-        if m_.group("site") and m_.group("path") and m_.group("path").endswith(".md"):
+        if m_.group("host") and m_.group("path") and m_.group("path").endswith(".md"):
             out.append(f"{m_.group(0)} points at a Markdown source, not a built page")
 
     for m_ in INTERNAL.finditer(text):

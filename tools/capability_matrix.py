@@ -4,12 +4,12 @@
     python tools/capability_matrix.py render capability_matrix.json >
     python tools/capability_matrix.py --worker ...     (internal: one rank)
 
-Every world size / device mode is one loopback launch of W processes (TBCCL_LOCAL_ENDPOINT=127.0.0.1:0, rendezvous through a TCPStore) that executes the
+Every world size / device mode is one loopback launch of W processes (BOLTCCL_LOCAL_ENDPOINT=127.0.0.1:0, rendezvous through a TCPStore) that executes the
 whole case list in one process group. A case records what actually happened, never what is expected:
 
     PASS      the call returned and every element matched an independently computed reference (shapes: scalar, 1 element, 8 B, 64 B, 37 elements,
               2-D, 2 KiB, 16 KiB, 1 MiB)
-    REJECTED  the call raised before communicating (torch-tbccl: unsupported operation / invalid argument, or c10d's "does not support")
+    REJECTED  the call raised before communicating (torch-boltccl: unsupported operation / invalid argument, or c10d's "does not support")
     NA        not meaningful (a peer operation in a one-rank group)
     WRONG     the call returned but data differ from the reference
     ERROR     an unexpected exception
@@ -25,9 +25,11 @@ are recorded as NA with the reason).
 import argparse
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import timedelta
 
@@ -40,7 +42,7 @@ SIZES = [("scalar", None), ("1el", 1), ("8B", 8), ("64B", 64), ("37el", "37"), (
 UNSUPPORTED_OPS = ["reduce", "scatter", "all_to_all", "all_to_all_single", "reduce_scatter", "reduce_scatter_tensor", "all_gather_into_tensor", "scatter_object_list"]
 
 
-MPS_UNCREATABLE = ("float64", "float8_e4m3fn")  # torch refuses to create these on MPS (not a TBCCL limit)
+MPS_UNCREATABLE = ("float64", "float8_e4m3fn")  # torch refuses to create these on MPS (not a BoltCCL limit)
 
 
 def expected_status(op, dtype, world, devmode="cpu"):
@@ -88,9 +90,9 @@ def worker(a):
     import torch
     import torch.distributed as dist
 
-    import torch_tbccl  # noqa: F401
+    import torch_boltccl  # noqa: F401
 
-    dist.init_process_group("tbccl", timeout=timedelta(seconds=a.group_timeout))
+    dist.init_process_group("boltccl", timeout=timedelta(seconds=a.group_timeout))
     rank, world = dist.get_rank(), dist.get_world_size()
     on_cuda = a.devmode == "cudaall" or (a.devmode == "cuda0" and rank == 0)
     dev = torch.device("cuda:0" if on_cuda else "mps" if a.devmode == "mps0" and rank == 0 else "cpu")
@@ -307,7 +309,7 @@ def worker(a):
                     elif rank == 1:
                         dist.recv(v, src=0)
                     else:
-                        raise ValueError("torch-tbccl: invalid argument: tensor must be contiguous (n/a rank)")
+                        raise ValueError("torch-boltccl: invalid argument: tensor must be contiguous (n/a rank)")
                 elif opname == "all_gather":
                     dist.all_gather([v.clone() for _ in range(world)], v)
             except Exception as e:  # noqa: BLE001
@@ -367,6 +369,39 @@ def worker(a):
     for opn in ("all_reduce", "broadcast", "recv"):
         cases.append((f"in-place {opn}", "float32", "", lambda opn=opn: case_inplace(opn)))
 
+    generation = [0]
+    sync_dir = os.path.join(tempfile.gettempdir(), f"capmx-{os.environ.get('MASTER_PORT', '0')}")
+
+    def sync(tag):
+        """A barrier through the file system, independent of any group: the ranks must leave the failed group and join the new one together, or one of
+        them runs ahead into the next cell and aborts a group its peers are still joining."""
+        os.makedirs(sync_dir, exist_ok=True)
+        open(os.path.join(sync_dir, f"{tag}-{rank}"), "w").close()
+        deadline = time.monotonic() + a.group_timeout
+        while not all(os.path.exists(os.path.join(sync_dir, f"{tag}-{r}")) for r in range(world)):
+            if time.monotonic() > deadline:
+                raise RuntimeError(f"capability matrix: ranks did not meet at {tag}")
+            time.sleep(0.005)
+
+    def recover():
+        """A collective this rank refuses on its own arguments aborts the group (so no peer pairs its copy of the call with a later one). After a rejected
+        cell, probe the group with a one-element reduction; a rank that finds it failed meets the others, destroys the group and joins a fresh one through
+        a file store, so the next cell runs on a healthy group. A rejection every rank makes alike without aborting (an operation the backend does not
+        implement) leaves the group usable and nothing is recreated. Every cell is rejected by every rank alike, so the ranks reach this point together."""
+        if world < 2:
+            return
+        try:
+            dist.all_reduce(torch.ones(1))
+            return
+        except Exception:  # noqa: BLE001 - a failed probe is the signal
+            pass
+        generation[0] += 1
+        sync(f"failed{generation[0]}")
+        dist.destroy_process_group()
+        dist.init_process_group("boltccl", init_method=f"file://{os.path.join(sync_dir, f'store{generation[0]}')}", rank=rank, world_size=world,
+                                timeout=timedelta(seconds=a.group_timeout))
+        sync(f"joined{generation[0]}")
+
     only = set(a.only.split(",")) if a.only else None
     for op, dtn, _v, fn in cases:
         if only and op.split()[0] not in only and op not in only:
@@ -392,12 +427,17 @@ def worker(a):
         except Exception as e:  # noqa: BLE001
             msg = str(e).replace("\n", " ")
             low = msg.lower()
-            intentional = ("torch-tbccl: unsupported operation" in msg or "torch-tbccl: invalid argument" in msg or "does not support" in low
+            intentional = ("torch-boltccl: unsupported operation" in msg or "torch-boltccl: invalid argument" in msg or "does not support" in low
                            or "not implemented" in low or "not supported" in low
-                           or "is not currently implemented for the mps device" in low)  # Unsupported c10d ops on MPS fail in PyTorch's dispatcher
+                           or "is not currently implemented for the mps device" in low  # Unsupported c10d ops on MPS fail in PyTorch's dispatcher
+                           # A rejection that libboltccl decides (float16/bfloat16 at three or more ranks) aborts the group on every rank. A rank may see
+                           # its own reason or the failed state its peer's abort left; which one is best effort, the failure is not.
+                           or ("failed state" in low and "abort" in low))
             rec.update(status="REJECTED" if intentional else "ERROR", detail=f"{type(e).__name__}: {msg[:400]}")
         rec["ms"] = round((time.monotonic() - t0) * 1e3, 1)
         print("CASE " + json.dumps(rec), flush=True)
+        if rec["status"] == "REJECTED":
+            recover()
     print("DONE", flush=True)
     t0 = time.monotonic()
     dist.destroy_process_group()
@@ -415,7 +455,7 @@ def run_config(world, devmode, hang, only=None, group_timeout=60):
     master = free_port()
     procs, lines = [], [[] for _ in range(world)]
     for rank in range(world):
-        env = dict(os.environ, MASTER_ADDR="127.0.0.1", MASTER_PORT=str(master), RANK=str(rank), WORLD_SIZE=str(world), TBCCL_LOCAL_ENDPOINT="127.0.0.1:0")
+        env = dict(os.environ, MASTER_ADDR="127.0.0.1", MASTER_PORT=str(master), RANK=str(rank), WORLD_SIZE=str(world), BOLTCCL_LOCAL_ENDPOINT="127.0.0.1:0")
         env.setdefault("OMP_NUM_THREADS", "2")  # W processes each defaulting to every core starve each other
         cmd = [sys.executable, os.path.abspath(__file__), "--worker", "--devmode", devmode, "--group-timeout", str(group_timeout)]
         if only:
@@ -450,6 +490,7 @@ def run_config(world, devmode, hang, only=None, group_timeout=60):
             p.wait(timeout=20)
         except subprocess.TimeoutExpired:
             p.kill()
+    shutil.rmtree(os.path.join(tempfile.gettempdir(), f"capmx-{master}"), ignore_errors=True)
     return lines, hung, [p.returncode for p in procs]
 
 
@@ -506,9 +547,9 @@ def cmd_run(a):
             meta[f"{devmode}/W{w}"] = {"returncodes": rcs, "hung": bool(hung), "wall_s": round(time.monotonic() - t0, 1)}
     import torch
 
-    import torch_tbccl
+    import torch_boltccl
 
-    doc = {"torch": torch.__version__, "torch_tbccl": torch_tbccl.__version__, "runtime": torch_tbccl.runtime_version(), "launches": meta, "records": records}
+    doc = {"torch": torch.__version__, "torch_boltccl": torch_boltccl.__version__, "runtime": torch_boltccl.runtime_version(), "launches": meta, "records": records}
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     json.dump(doc, open(a.out, "w"), indent=1)
     bad = [r for r in records if r["status"] in ("WRONG", "ERROR", "HANG")]
@@ -540,7 +581,7 @@ def cmd_render(a):
 
     title = "MPS capability matrix" if devmodes == ["mps0"] else "Capability matrix"
     out = [f"# {title} (generated; do not edit)\n",
-           f"torch {doc['torch']}, torch-tbccl {doc['torch_tbccl']}, libtbccl {doc['runtime']}. Source: `tools/capability_matrix.py`, raw data `{os.path.basename(a.file)}`.\n",
+           f"torch {doc['torch']}, torch-boltccl {doc['torch_boltccl']}, libboltccl {doc['runtime']}. Source: `tools/capability_matrix.py`, raw data `{os.path.basename(a.file)}`.\n",
            "Cell = result of the whole case (all 9 payload shapes, all root/destination variants). `pass (n)`: n dtype cases passed. Devmodes: cpu = all ranks CPU; "
            "cuda0 = rank 0 on CUDA, others CPU (heterogeneous); cudaall = every rank on the one GPU (shared, not multi-GPU); mps0 = rank 0 on MPS, others CPU. n/a for float64 and float8 on mps0: torch cannot create those tensors on MPS.\n"]
     byte_ops = ["send/recv", "isend/irecv", "broadcast", "all_gather", "gather"]

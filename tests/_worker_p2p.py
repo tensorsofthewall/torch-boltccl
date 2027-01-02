@@ -1,15 +1,15 @@
-"""One rank: dist.send/recv/isend/irecv through torch-tbccl. CUDA_RANKS lists ranks whose tensors live on the GPU."""
+"""One rank: dist.send/recv/isend/irecv through torch-boltccl. CUDA_RANKS lists ranks whose tensors live on the GPU."""
 import os
 from datetime import timedelta
 
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
 cuda_ranks = {int(r) for r in os.environ.get("CUDA_RANKS", "").split(",") if r}
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 peer = 1 - rank
 dev = torch.device("cuda", 0) if rank in cuda_ranks else torch.device("cpu")

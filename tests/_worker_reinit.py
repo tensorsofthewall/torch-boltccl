@@ -7,12 +7,12 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 rank, world = int(os.environ["RANK"]), int(os.environ["WORLD_SIZE"])
 store = dist.TCPStore(os.environ["MASTER_ADDR"], int(os.environ["MASTER_PORT"]), world, is_master=rank == 0, timeout=timedelta(seconds=60))
 for cycle in range(int(os.environ.get("CYCLES", "5"))):
-    dist.init_process_group("tbccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
+    dist.init_process_group("boltccl", store=store, rank=rank, world_size=world, timeout=timedelta(seconds=30))
     x = torch.full((4,), float(rank + 1 + cycle))
     dist.all_reduce(x)
     assert x[0].item() == sum(r + 1 + cycle for r in range(world)), (cycle, x)

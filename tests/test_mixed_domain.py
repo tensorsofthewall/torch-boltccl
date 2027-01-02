@@ -1,21 +1,20 @@
-"""P2P and collectives overlap safely on one process group (libtbccl wire 4 separates the two ordering domains). Replaces the packaging and capability-audit overlap guard tests.
+"""P2P and collectives overlap safely on one process group (libboltccl wire 4 separates the two ordering domains). Replaces the packaging and capability-audit overlap guard tests.
 Scenarios: tests/_worker_mixed.py."""
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
+from _results import assert_ranks_ok
 
-HAS_CUDA = torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]
-HAS_MPS = torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]
+HAS_CUDA = torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]
+HAS_MPS = torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]
 DEVICES = ["", pytest.param("cuda", marks=pytest.mark.skipif(not HAS_CUDA, reason="needs CUDA")), pytest.param("mps", marks=pytest.mark.skipif(not HAS_MPS, reason="needs MPS"))]
 
 pytestmark = pytest.mark.multiprocess
 
 
 def check(results):
-    for rank, (rc, out) in enumerate(results):
-        assert rc == 0, f"rank {rank}:\n{out}"
-        assert out.strip().splitlines()[-1] == f"rank {rank} ok", out
+    assert_ranks_ok(results, final_line=True)
 
 
 @pytest.mark.parametrize("device", DEVICES)

@@ -1,5 +1,5 @@
 """One rank of an abort scenario. Rank 1 is the 'silent peer': alive, backend open, but not participating, until rank 0
-releases it through the c10d Store (which is unrelated to TBCCL's data socket). Rank 0 keeps running until rank 1 reports done."""
+releases it through the c10d Store (which is unrelated to BoltCCL's data socket). Rank 0 keeps running until rank 1 reports done."""
 import faulthandler
 import gc
 import os
@@ -9,11 +9,11 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 faulthandler.dump_traceback_later(20, exit=True)
 mode = os.environ["TEST_MODE"]
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 store = dist.distributed_c10d._get_default_store()
 dev = torch.device(os.environ.get("ABORT_DEVICE", "cpu"))

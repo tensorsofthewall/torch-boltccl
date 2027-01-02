@@ -1,6 +1,6 @@
 # Building and testing
 
-Copy-pasteable commands. Run them from the repository root, in an environment with the matching PyTorch and a **built** torch-tbccl (see [installing](../getting-started/install.md); use `TBCCL_ROOT=<prefix>` on every build).
+Copy-pasteable commands. Run them from the repository root, in an environment with the matching PyTorch and a **built** torch-boltccl (see [installing](../getting-started/install.md); use `BOLTCCL_ROOT=<prefix>` on every build).
 
 ## Python tests
 
@@ -22,7 +22,7 @@ You do not need a GPU, a Mac or Thunderbolt hardware to contribute. Pick the low
 | Tier | Needs | Commands | Covers |
 |---|---|---|---|
 | Documentation only | Python 3 | `make docs`, `make docs-linkcheck`, `python tools/check_compatibility_manifest.py`, `python tools/check_doc_commands.py`, `python tools/check_release_docs.py` | links, build, commands named in the docs, version facts |
-| Unit and loopback | Python 3.13, PyTorch 2.13.x, a built torch-tbccl | `python -m pytest -q` (CUDA tests skip without a GPU, MPS tests skip off macOS) | the backend with every rank on `127.0.0.1`, DDP on CPU |
+| Unit and loopback | Python 3.13, PyTorch 2.13.0 (or another series, see [framework compatibility](../reference/framework-compatibility.md)), a built torch-boltccl | `python -m pytest -q` (CUDA tests skip without a GPU, MPS tests skip off macOS) | the backend with every rank on `127.0.0.1`, DDP on CPU |
 | CUDA | Linux with an NVIDIA GPU | the same suite; the `cuda` tests run | CUDA tensors |
 | MPS | an Apple-silicon Mac | the same suite; the `mps` tests run | MPS tensors |
 | Physical link | two machines and a Thunderbolt cable | scripts under `tools/` and `examples/`, never a generic run; a link health check before and after | real-link behavior |
@@ -36,19 +36,19 @@ Changes to Python-side registration or the documentation need only the first two
 Validate packaging with a real wheel installed into a clean environment, never with an editable install:
 
 ```sh
-TBCCL_ROOT=<prefix> python -m build --wheel --no-isolation -o dist .
-python tools/package_inspect.py dist/torch_tbccl-*.whl --allow-local-platform     # members, metadata, no embedded machine paths, expected libraries (a local Linux wheel has a plain linux tag)
-TBCCL_ROOT=<prefix> TORCH_TBCCL_TEST_CLEAN_INSTALL=1 python -m pytest tests/test_clean_install.py    # build, inspect, fresh venv, a real collective
+BOLTCCL_ROOT=<prefix> python -m build --wheel --no-isolation -o dist .
+python tools/package_inspect.py dist/torch_boltccl-*.whl --allow-local-platform     # members, metadata, no embedded machine paths, expected libraries (a local Linux wheel has a plain linux tag)
+BOLTCCL_ROOT=<prefix> TORCH_BOLTCCL_TEST_CLEAN_INSTALL=1 python -m pytest tests/test_clean_install.py    # build, inspect, fresh venv, a real collective
 ```
 
-A publishable wheel is built in a manylinux_2_28 environment (Linux) or with `MACOSX_DEPLOYMENT_TARGET` set (macOS) by `TBCCL_ROOT=<prefix> tools/build_release_wheel.sh <out-dir>`, which repairs and then inspects it; CI does this for releases. Set `TORCH_TBCCL_TEST_SCRATCH` to a disk with about 6 GB free when `/tmp` is a small tmpfs.
+A publishable wheel is built in a manylinux_2_28 environment (Linux) or with `MACOSX_DEPLOYMENT_TARGET` set (macOS) by `BOLTCCL_ROOT=<prefix> tools/build_release_wheel.sh <out-dir>`, which repairs and then inspects it; CI does this for releases. Set `TORCH_BOLTCCL_TEST_SCRATCH` to a disk with about 6 GB free when `/tmp` is a small tmpfs.
 
 ## Documentation and manifest checks
 
 ```sh
 make docs              # builds docs/_build/html with warnings as errors (creates .venv-docs)
 make docs-linkcheck    # checks local links and anchors
-python tools/check_compatibility_manifest.py    # compatibility.json against torch_tbccl/_version.py and pyproject.toml
+python tools/check_compatibility_manifest.py    # compatibility.json against torch_boltccl/_version.py and pyproject.toml
 ```
 
 ## Release artifacts

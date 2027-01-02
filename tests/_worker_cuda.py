@@ -9,11 +9,11 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
 cuda_ranks = {int(r) for r in os.environ["CUDA_RANKS"].split(",")}
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 on_gpu = rank in cuda_ranks
 dev = torch.device("cuda", 0) if on_gpu else torch.device("cpu")
@@ -33,8 +33,8 @@ def cpu(t):
 
 
 def warmup():
-    # TBCCL's first CUDA collective pays lazy setup (staging allocation, stream creation); without
-    # this the producer delay below could elapse before TBCCL even starts, hiding a missing dependency.
+    # BoltCCL's first CUDA collective pays lazy setup (staging allocation, stream creation); without
+    # this the producer delay below could elapse before BoltCCL even starts, hiding a missing dependency.
     w = torch.ones(1 << 18, device=dev)
     dist.all_reduce(w)
     dist.all_reduce(w)
@@ -56,7 +56,7 @@ if mode == "basic":
 elif mode == "stream":
     warmup()
     # Producer is delayed on a non-default stream; all_reduce is submitted inside that stream
-    # with NO synchronization. TBCCL must wait on the stream via its event dependency.
+    # with NO synchronization. BoltCCL must wait on the stream via its event dependency.
     n = 1 << 18
     s = torch.cuda.Stream() if on_gpu else None
     x = torch.full((n,), -1.0, device=dev)

@@ -4,19 +4,19 @@ tests/test_failure_lifecycle.py and tests/test_lifecycle.py."""
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
+from _results import assert_ranks_ok
 
 pytestmark = [
     pytest.mark.multiprocess,
-    pytest.mark.skipif(not (torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]), reason="needs MPS and an MPS-enabled build"),
+    pytest.mark.skipif(not (torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]), reason="needs MPS and an MPS-enabled build"),
 ]
 
 
 @pytest.mark.parametrize("mode", ["inflight", "future_independent", "lifetime", "sequential", "timeout", "threads"])
 def test_async_mode_with_an_mps_rank(run_two_ranks, mode):
     results = run_two_ranks("_worker_async.py", timeout=120, extra_env={"TEST_MODE": mode, "DEVICE_RANK0": "mps", "OMP_NUM_THREADS": "2"})
-    for rc, out in results:
-        assert rc == 0, out
+    assert_ranks_ok(results)
     assert [out.strip().splitlines()[-1] for _, out in results] == ["rank 0 ok", "rank 1 ok"]
 
 

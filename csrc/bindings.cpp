@@ -1,24 +1,24 @@
-// Native module surface for torch_tbccl. Exposes only adapter-level
-// entry points; TBCCL's own classes are never exposed to Python.
+// Native module surface for torch_boltccl. Exposes only adapter-level
+// entry points; BoltCCL's own classes are never exposed to Python.
 
 #include <torch/extension.h>
 #include <torch/version.h>
 
 #include <pybind11/chrono.h>
 
-#include <tbccl/communicator.hpp>
-#include <tbccl/rank_directory.hpp>
-#include <tbccl/tbccl.h>
+#include <boltccl/communicator.hpp>
+#include <boltccl/rank_directory.hpp>
+#include <boltccl/boltccl.h>
 
-#include "process_group_tbccl.hpp"
+#include "process_group_boltccl.hpp"
 #include "trace.hpp"
 
-#ifndef TORCH_TBCCL_LINKED_TBCCL_VERSION
-#define TORCH_TBCCL_LINKED_TBCCL_VERSION "unknown"
+#ifndef TORCH_BOLTCCL_LINKED_BOLTCCL_VERSION
+#define TORCH_BOLTCCL_LINKED_BOLTCCL_VERSION "unknown"
 #endif
 
-#ifdef TORCH_TBCCL_WITH_MPS
-namespace torch_tbccl
+#ifdef TORCH_BOLTCCL_WITH_MPS
+namespace torch_boltccl
 {
 std::string register_mps_dispatch();
 }
@@ -29,23 +29,23 @@ namespace
 
 std::string runtime_version()
 {
-    return TORCH_TBCCL_LINKED_TBCCL_VERSION;
+    return TORCH_BOLTCCL_LINKED_BOLTCCL_VERSION;
 }
 
-// The libtbccl C ABI version and Communicator wire-protocol version of the headers this extension was compiled (and statically linked) against.
-// torch_tbccl/__init__.py refuses to import when they are outside the ranges recorded in torch_tbccl/_version.py.
+// The libboltccl C ABI version and Communicator wire-protocol version of the headers this extension was compiled (and statically linked) against.
+// torch_boltccl/__init__.py refuses to import when they are outside the ranges recorded in torch_boltccl/_version.py.
 unsigned c_abi_version()
 {
-    return TBCCL_C_ABI_VERSION;
+    return BOLTCCL_C_ABI_VERSION;
 }
 
 unsigned wire_protocol_version()
 {
-    return static_cast<unsigned>(tbccl::kWireProtocolVersion);
+    return static_cast<unsigned>(boltccl::kWireProtocolVersion);
 }
 
 // The torch this extension was COMPILED against (from torch/version.h, i.e. the headers actually used), not the torch it happens to be loaded into:
-// the C++ ABI is only stable within one torch minor series, so torch_tbccl/__init__.py compares the two at import.
+// the C++ ABI is only stable within one torch minor series, so torch_boltccl/__init__.py compares the two at import.
 std::string built_with_torch()
 {
     return std::to_string(TORCH_VERSION_MAJOR) + "." + std::to_string(TORCH_VERSION_MINOR) + "." + std::to_string(TORCH_VERSION_PATCH);
@@ -54,13 +54,13 @@ std::string built_with_torch()
 pybind11::dict compiled_features()
 {
     pybind11::dict d;
-    d["cpu"] = tbccl::memory_kind_registered(tbccl::MemoryKind::Host);
-#ifdef TORCH_TBCCL_WITH_CUDA
+    d["cpu"] = boltccl::memory_kind_registered(boltccl::MemoryKind::Host);
+#ifdef TORCH_BOLTCCL_WITH_CUDA
     d["cuda"] = true;
 #else
     d["cuda"] = false;
 #endif
-#ifdef TORCH_TBCCL_WITH_MPS
+#ifdef TORCH_BOLTCCL_WITH_MPS
     d["mps"] = true;
 #else
     d["mps"] = false;
@@ -76,14 +76,14 @@ c10::intrusive_ptr<c10d::Backend> create_backend(
     int world_size,
     const std::chrono::duration<float> &timeout)
 {
-    return c10::make_intrusive<torch_tbccl::ProcessGroupTBCCL>(
+    return c10::make_intrusive<torch_boltccl::ProcessGroupBOLTCCL>(
         store, rank, world_size, std::chrono::duration_cast<std::chrono::milliseconds>(timeout));
 }
 
 pybind11::list trace_events()
 {
     pybind11::list out;
-    for (const auto &r : torch_tbccl::trace_snapshot())
+    for (const auto &r : torch_boltccl::trace_snapshot())
     {
         pybind11::dict d;
         d["seq"] = r->seq;
@@ -107,19 +107,26 @@ pybind11::list trace_events()
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m)
 {
-    m.doc() = "torch-tbccl native adapter (PyTorch <-> installed TBCCL)";
-    m.def("runtime_version", &runtime_version, "Version of the TBCCL runtime this extension was linked against");
+    m.doc() = "torch-boltccl native adapter (PyTorch <-> installed BoltCCL)";
+    m.def("runtime_version", &runtime_version, "Version of the BoltCCL runtime this extension was linked against");
     m.def("compiled_features", &compiled_features, "Devices this build can serve");
-    m.def("c_abi_version", &c_abi_version, "libtbccl C ABI version this extension was compiled against");
-    m.def("wire_protocol_version", &wire_protocol_version, "libtbccl Communicator wire-protocol version this extension was compiled against");
-#ifdef TORCH_TBCCL_WITH_MPS
-    m.def("register_mps_dispatch", &torch_tbccl::register_mps_dispatch, "Register the c10d MPS dispatcher kernels (\"\" = registered, \"upstream\" = torch provides them); raises on an incompatible torch");
+    m.def("core_has_native", []() {
+#ifdef TORCH_BOLTCCL_CORE_NATIVE
+        return true;
+#else
+        return false;
+#endif
+    }, "Whether the linked BoltCCL was built with the native Verbs transport");
+    m.def("c_abi_version", &c_abi_version, "libboltccl C ABI version this extension was compiled against");
+    m.def("wire_protocol_version", &wire_protocol_version, "libboltccl Communicator wire-protocol version this extension was compiled against");
+#ifdef TORCH_BOLTCCL_WITH_MPS
+    m.def("register_mps_dispatch", &torch_boltccl::register_mps_dispatch, "Register the c10d MPS dispatcher kernels (\"\" = registered, \"upstream\" = torch provides them); raises on an incompatible torch");
 #endif
     m.def("built_with_torch", &built_with_torch, "Version of the torch headers this extension was compiled against");
-    m.def("trace_enabled", &torch_tbccl::trace_enabled, "Whether TORCH_TBCCL_TRACE recording is on");
-    m.def("trace_set_enabled", &torch_tbccl::trace_set_enabled, py::arg("on"));
-    m.def("trace_now_ns", &torch_tbccl::trace_now_ns, "Clock used for trace stamps (monotonic ns, this process)");
-    m.def("trace_reset", &torch_tbccl::trace_reset, "Drop recorded events (call with no collectives in flight)");
+    m.def("trace_enabled", &torch_boltccl::trace_enabled, "Whether TORCH_BOLTCCL_TRACE recording is on");
+    m.def("trace_set_enabled", &torch_boltccl::trace_set_enabled, py::arg("on"));
+    m.def("trace_now_ns", &torch_boltccl::trace_now_ns, "Clock used for trace stamps (monotonic ns, this process)");
+    m.def("trace_reset", &torch_boltccl::trace_reset, "Drop recorded events (call with no collectives in flight)");
     m.def("trace_events", &trace_events, "Recorded per-collective timeline (this process's monotonic ns)");
     // GIL released: bootstrap blocks on the Store / network.
     m.def(

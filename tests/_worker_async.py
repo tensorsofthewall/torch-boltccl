@@ -9,10 +9,10 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 LATE = 1.0  # seconds rank 1 waits before joining
 dev = torch.device(os.environ["DEVICE_RANK0"] if os.environ.get("DEVICE_RANK0") in ("cuda", "mps") and rank == 0 else "cpu")  # Rank 0 may hold MPS tensors
@@ -139,7 +139,7 @@ elif mode == "peer_dies":
         work.wait()
     except RuntimeError as e:
         msg = str(e)
-        assert msg.startswith("torch-tbccl:"), msg
+        assert msg.startswith("torch-boltccl:"), msg
     else:
         raise AssertionError("wait() did not raise after peer death")
     assert work.is_completed() and not work.is_success()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The two release-preflight checks that need GitHub. This file is kept identical in the four TBCCL release repositories.
+"""The two release-preflight checks that need GitHub. This file is kept identical in the four BoltCCL release repositories.
 
     preflight_checks.py tag-free TAG      the intended tag must not exist yet (release tags are immutable and are never recreated)
     preflight_checks.py artifacts TAG     a successful release-artifacts run must exist for exactly this commit (GITHUB_SHA), and the artifacts it built must have the
@@ -38,7 +38,7 @@ def tag_free(tag, repo):
 def artifacts(tag, repo, sha):
     rep = mc.Report(f"built artifacts for {tag} at {sha[:12]}")
     manifest = mc.load_json(ROOT / "compatibility.json")
-    templates = manifest.get("release_assets") or []
+    templates = (manifest.get("release_assets") or []) + [a["name"] for a in manifest.get("secondary_wheel_archives", [])]  # the GitHub-release-only archives of the other torch series come from the same run
     if not shutil.which("gh"):
         rep.add(mc.ERROR, "the gh CLI is required")
         return rep.finish()

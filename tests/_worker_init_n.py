@@ -4,9 +4,9 @@ from datetime import timedelta
 
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=30))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=30))
 dist.barrier()
 rank = dist.get_rank()
 dist.destroy_process_group()

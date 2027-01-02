@@ -2,20 +2,20 @@ import importlib
 
 import torch.distributed as dist
 
-import torch_tbccl
+import torch_boltccl
 
 
 def test_backend_recognized():
-    assert "tbccl" in dist.Backend.backend_list
-    assert dist.Backend.backend_capability["tbccl"] == torch_tbccl.supported_devices()
-    assert dist.Backend("tbccl") == "tbccl"
+    assert "boltccl" in dist.Backend.backend_list
+    assert dist.Backend.backend_capability["boltccl"] == torch_boltccl.supported_devices()
+    assert dist.Backend("boltccl") == "boltccl"
 
 
 def test_registration_idempotent():
-    importlib.reload(torch_tbccl)
-    torch_tbccl.register_backend()
-    torch_tbccl.register_backend()
-    assert dist.Backend.backend_list.count("tbccl") == 1
+    importlib.reload(torch_boltccl)
+    torch_boltccl.register_backend()
+    torch_boltccl.register_backend()
+    assert dist.Backend.backend_list.count("boltccl") == 1
 
 
 # Backend selection through the normal torch.distributed API, never a silent substitute.
@@ -23,6 +23,7 @@ import subprocess
 import sys
 
 import pytest
+from _results import assert_ranks_ok
 
 
 def python(code, **env):
@@ -32,22 +33,21 @@ def python(code, **env):
 
 
 def test_backend_is_unknown_until_the_package_is_imported():
-    # Documented: one explicit `import torch_tbccl` registers the backend (there is no autoload entry point).
-    p = python("import torch.distributed as dist\ntry:\n    dist.init_process_group('tbccl', rank=0, world_size=1, store=dist.HashStore())\nexcept Exception as e:\n    print('REFUSED', type(e).__name__, e)\n")
-    assert "REFUSED" in p.stdout and "tbccl" in p.stdout.lower(), p.stdout + p.stderr  # PyTorch itself: AssertionError "Unknown backend type tbccl"
+    # Documented: one explicit `import torch_boltccl` registers the backend (there is no autoload entry point).
+    p = python("import torch.distributed as dist\ntry:\n    dist.init_process_group('boltccl', rank=0, world_size=1, store=dist.HashStore())\nexcept Exception as e:\n    print('REFUSED', type(e).__name__, e)\n")
+    assert "REFUSED" in p.stdout and "boltccl" in p.stdout.lower(), p.stdout + p.stderr  # PyTorch itself: AssertionError "Unknown backend type boltccl"
 
 
 def test_missing_endpoint_fails_loudly_instead_of_falling_back():
     p = python(
-        "import torch.distributed as dist, torch_tbccl, datetime\n"
-        "try:\n    dist.init_process_group('tbccl', rank=0, world_size=2, store=dist.HashStore(), timeout=datetime.timedelta(seconds=5))\n"
+        "import torch.distributed as dist, torch_boltccl, datetime\n"
+        "try:\n    dist.init_process_group('boltccl', rank=0, world_size=2, store=dist.HashStore(), timeout=datetime.timedelta(seconds=5))\n"
         "except ValueError as e:\n    print('REFUSED', e)\n",
-        TBCCL_LOCAL_ENDPOINT="",
+        BOLTCCL_LOCAL_ENDPOINT="",
     )
-    assert "REFUSED" in p.stdout and "TBCCL_LOCAL_ENDPOINT" in p.stdout, p.stdout + p.stderr
+    assert "REFUSED" in p.stdout and "BOLTCCL_LOCAL_ENDPOINT" in p.stdout, p.stdout + p.stderr
 
 
-@pytest.mark.parametrize("spec", ["tbccl", "cpu:tbccl"])
-def test_selected_backend_is_the_tbccl_process_group(run_two_ranks, spec):
-    for rc, out in run_two_ranks("_worker_registration.py", args=(spec,), extra_env={"AUTO_PORT": "1"}):
-        assert rc == 0, out
+@pytest.mark.parametrize("spec", ["boltccl", "cpu:boltccl"])
+def test_selected_backend_is_the_boltccl_process_group(run_two_ranks, spec):
+    assert_ranks_ok(run_two_ranks("_worker_registration.py", args=(spec,), extra_env={"AUTO_PORT": "1"}))

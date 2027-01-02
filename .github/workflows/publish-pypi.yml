@@ -1,0 +1,112 @@
+name: publish-pypi
+
+# Publishes the EXACT wheels of an existing GitHub release of this repository to TestPyPI or PyPI. Nothing is built or rebuilt here: the wheels are the
+# release-artifacts output that was verified, attached to the release and checksummed. Manual only (workflow_dispatch); never on a pull request, push or schedule.
+#
+# Trusted Publishing (OpenID Connect): no API token or password exists anywhere. The publish jobs have their own GitHub environments (testpypi, pypi), which is where a
+# maintainer's required-reviewer approval is configured, and only those jobs can mint the identity token (id-token: write). RELEASE.md describes the one-time setup.
+#
+# What this workflow verifies: the tag syntax, that the GitHub release exists and is not a draft, that the wheels present are exactly the release_assets of
+# compatibility.json for that version (no sdist, no stray file, no bare linux_* platform tag), that every wheel is listed in SHA256SUMS with a matching digest, that
+# each wheel's metadata names torch-boltccl at the tag's version with no relative link in its description, and that each wheel has a GitHub build-provenance
+# attestation made by the release-artifacts workflow for the commit the tag points to. It does not verify that the wheels work (release-artifacts tested them) or that the
+# project name on PyPI belongs to the maintainers (the trusted-publisher setup does).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag whose wheels are published (for example v0.4.0); the GitHub release must exist and must not be a draft"
+        required: true
+        type: string
+      repository:
+        description: "Where to publish; TestPyPI first"
+        required: true
+        type: choice
+        options: [testpypi, pypi]
+        default: testpypi
+
+permissions: {}
+
+concurrency:
+  group: publish-pypi
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: verify the release wheels
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      attestations: read
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse anything that is not a release tag
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]] || { echo "::error::'$RELEASE_TAG' is not a release tag of the form vMAJOR.MINOR.PATCH[aN|bN|rcN]"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: The release exists, is published, and its tag is the commit checked out
+        id: release
+        run: |
+          gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName --jq 'if .isDraft then error("the release is a draft") elif .tagName != env.RELEASE_TAG then error("tag mismatch") else "release ok" end'
+          echo "commit=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")" >> "$GITHUB_OUTPUT"
+      - name: Download every asset of the release (no rebuild)
+        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir assets
+      - name: Check names, platform tags, checksums, metadata and the description
+        run: python3 tools/check_pypi_release.py --tag "$RELEASE_TAG" --assets assets --stage stage
+      - name: Verify the build-provenance attestation of each wheel
+        env:
+          COMMIT: ${{ steps.release.outputs.commit }}
+        run: |
+          for w in stage/dist/*.whl; do
+            gh attestation verify "$w" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release-artifacts.yml" --source-digest "$COMMIT"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-stage
+          path: stage/
+          retention-days: 3
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: publish to TestPyPI
+    if: ${{ inputs.repository == 'testpypi' }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: testpypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-stage
+          path: stage
+      - name: The staged wheels are the verified ones
+        run: cd stage/dist && sha256sum -c ../SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          packages-dir: stage/dist/
+
+  publish-pypi:
+    name: publish to PyPI
+    if: ${{ inputs.repository == 'pypi' }}
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pypi-stage
+          path: stage
+      - name: The staged wheels are the verified ones
+        run: cd stage/dist && sha256sum -c ../SHA256SUMS
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: stage/dist/

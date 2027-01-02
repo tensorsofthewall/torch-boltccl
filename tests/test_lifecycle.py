@@ -7,22 +7,19 @@ import time
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
+from _results import assert_ranks_ok
 from conftest import HERE
 
 pytestmark = pytest.mark.multiprocess
-HAS_CUDA = torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]
+HAS_CUDA = torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]
 DEVICES = ["cpu", pytest.param("cuda", marks=pytest.mark.skipif(not HAS_CUDA, reason="needs CUDA"))]
-HAS_MPS = torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]
+HAS_MPS = torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]
 SHUTDOWN_DEVICES = DEVICES + [pytest.param("mps", marks=pytest.mark.skipif(not HAS_MPS, reason="needs MPS"))]
 
 
 def ok(results):
-    for rank, (rc, out) in enumerate(results):
-        if os.environ.get("TORCH_TBCCL_TEST_ECHO"):
-            print(f"--- rank {rank} rc={rc}\n{out}")
-        assert rc == 0, f"rank {rank}:\n{out}"
-        assert out.strip().splitlines()[-1] == f"rank {rank} ok", out
+    assert_ranks_ok(results, final_line=True)
 
 
 @pytest.mark.parametrize("device", DEVICES)

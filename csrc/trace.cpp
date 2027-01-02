@@ -6,7 +6,7 @@
 #include <cstdlib>
 #include <mutex>
 
-namespace torch_tbccl
+namespace torch_boltccl
 {
 
 namespace
@@ -15,7 +15,7 @@ std::mutex g_mutex;
 std::vector<std::shared_ptr<TraceRecord>> g_records;
 std::atomic<std::uint64_t> g_seq{0};
 std::atomic<bool> g_enabled{[] {
-    const char *v = std::getenv("TORCH_TBCCL_TRACE");
+    const char *v = std::getenv("TORCH_BOLTCCL_TRACE");
     return v != nullptr && v[0] != '\0' && v[0] != '0';
 }()};
 } // namespace
@@ -57,4 +57,4 @@ std::vector<std::shared_ptr<TraceRecord>> trace_snapshot()
     return g_records;
 }
 
-} // namespace torch_tbccl
+} // namespace torch_boltccl

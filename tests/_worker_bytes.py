@@ -10,11 +10,11 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 mode = os.environ["TEST_MODE"]
 cuda_ranks = {int(r) for r in os.environ.get("CUDA_RANKS", "").split(",") if r}
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 dev = torch.device("cuda", 0) if rank in cuda_ranks else torch.device("cpu")
 
@@ -106,7 +106,7 @@ elif mode == "broadcast_gather":
 
 elif mode == "bundle":
     # A representative AWQ/GPTQ-style quantized layer: packed 4-bit weights (two values per byte, low nibble first), per-group scales (fp16 / bf16)
-    # and per-group zero points (uint8 / int8). TBCCL moves the three buffers independently and knows nothing about what they mean; shape metadata is
+    # and per-group zero points (uint8 / int8). BoltCCL moves the three buffers independently and knows nothing about what they mean; shape metadata is
     # test harness knowledge.
     ROWS, COLS, GROUP = 64, 256, 32
 
@@ -172,8 +172,15 @@ elif mode == "reduction_rejected":
         else:
             raise AssertionError(f"all_reduce({name}) did not fail")
         assert time.monotonic() - t0 < 5, f"all_reduce({name}) failure was not prompt"
+    # The refusal is made by this rank alone, before BoltCCL hears of the call, so the adapter aborts the group (otherwise the peer's copy of the call
+    # would pair with this rank's next one): every later collective fails on every rank.
     x = torch.full((8,), float(rank + 1))
-    dist.all_reduce(x.to(dev))  # group still healthy
+    try:
+        dist.all_reduce(x.to(dev))
+    except RuntimeError as e:
+        assert "abort" in str(e) or "failed state" in str(e), e
+    else:
+        raise AssertionError("a collective after a rejected collective must fail: the group is aborted")
 
 else:
     raise SystemExit(f"unknown TEST_MODE {mode}")

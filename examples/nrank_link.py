@@ -1,9 +1,9 @@
-"""One rank of an N-rank (3 or 4) torch-tbccl group spanning two hosts: a SMALL correctness probe, not a benchmark.
+"""One rank of an N-rank (3 or 4) torch-boltccl group spanning two hosts: a SMALL correctness probe, not a benchmark.
 
 The N-rank runtime work limits real-link traffic to a few tiny exchanges (payloads <= 64 KiB, a handful of operations) because sustained TB4 traffic has raised the
 root port's correctable Replay Timer Timeout counter. Every check is exact (integer-valued Float32 sums). Launch one process per rank:
 
-  RANK=<r> WORLD_SIZE=<n> MASTER_ADDR=<rank-0 host> MASTER_PORT=<p> TBCCL_LOCAL_ENDPOINT=<this host's TB4 ip>:0 python examples/nrank_link.py
+  RANK=<r> WORLD_SIZE=<n> MASTER_ADDR=<rank-0 host> MASTER_PORT=<p> BOLTCCL_LOCAL_ENDPOINT=<this host's TB4 ip>:0 python examples/nrank_link.py
 """
 import sys
 from datetime import timedelta
@@ -11,9 +11,9 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank, world = dist.get_rank(), dist.get_world_size()
 log = lambda *a: print(f"rank {rank}:", *a, flush=True)  # noqa: E731
 

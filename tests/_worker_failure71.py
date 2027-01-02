@@ -1,13 +1,13 @@
 """The packaging and capability-audit work peer-failure, abort and teardown semantics, one scenario per TEST_MODE. Loopback only: the dying peer is a local process, never a physical host.
 
-Peer exits (rank 1 dies abruptly with os._exit(9); the survivors must fail within BOUND seconds with a structured torch-tbccl error, never hang):
+Peer exits (rank 1 dies abruptly with os._exit(9); the survivors must fail within BOUND seconds with a structured torch-boltccl error, never hang):
   recv_peer_exit[_blocking]   rank 0 waits in irecv / a blocking recv
   send_peer_exit              rank 0's 256 MiB isend can never complete
   allreduce_peer_exit_before  the peer is gone before the collective starts
   allreduce_peer_exit_during  the peer dies in the middle of a 256 MiB all_reduce
   allreduce_w3                world 3: rank 2 dies, ranks 0 and 1 are in an all_reduce
   ddp_peer_exit               rank 1 dies between DDP steps; rank 0's next backward must raise
-Abort / teardown with a silent but alive peer (released through the c10d store, unrelated to TBCCL's socket):
+Abort / teardown with a silent but alive peer (released through the c10d store, unrelated to BoltCCL's socket):
   abort_recv, abort_send, abort_collective     _abort_process_group() with that operation pending: every Work and Future goes terminal, bounded
   destroy_outstanding                          destroy_process_group() with a pending irecv + a pending large isend: bounded, Works fail (abort), no hang
 """
@@ -22,12 +22,12 @@ import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
 faulthandler.dump_traceback_later(float(os.environ.get("HANG_DUMP", "120")), exit=True)  # a hang becomes a stack dump + nonzero exit
 mode = os.environ["TEST_MODE"]
 BOUND = float(os.environ.get("BOUND", "20"))
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank, world = dist.get_rank(), dist.get_world_size()
 store = dist.distributed_c10d._get_default_store()
 dev = torch.device(os.environ["DEVICE_RANK0"] if os.environ.get("DEVICE_RANK0") in ("cuda", "mps") and rank == 0 else "cpu")
@@ -47,7 +47,7 @@ def expect_failure(fn, what):
         dt = time.monotonic() - t0
         msg = str(e)
         assert dt < BOUND, f"{what}: failure took {dt:.1f}s"
-        assert "torch-tbccl" in msg, f"{what}: not a structured torch-tbccl error: {msg[:200]}"
+        assert "torch-boltccl" in msg, f"{what}: not a structured torch-boltccl error: {msg[:200]}"
         print(f"rank {rank} {what}: {type(e).__name__} after {dt * 1e3:.0f} ms: {msg[:160]}", flush=True)
         return dt
     raise AssertionError(f"{what}: completed although the peer is gone")

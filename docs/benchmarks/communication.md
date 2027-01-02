@@ -20,10 +20,10 @@ After the timed loop, one untimed transfer is compared bit for bit on the receiv
 
 ## Backends and devices
 
-`--backend tbccl` uses this package's `"tbccl"` process group. `--backend gloo` is a CPU baseline on CPU tensors only (the script binds Gloo to the address you give it, because an interface name can resolve to an IPv6 link-local address). Gloo is not claimed for CUDA or MPS pairings, and across a Linux and a macOS PyTorch build the two Gloo stores do not rendezvous, so there is no cross-host Gloo baseline.
+`--backend boltccl` uses this package's `"boltccl"` process group. `--backend gloo` is a CPU baseline on CPU tensors only (the script binds Gloo to the address you give it, because an interface name can resolve to an IPv6 link-local address). Gloo is not claimed for CUDA or MPS pairings, and across a Linux and a macOS PyTorch build the two Gloo stores do not rendezvous, so there is no cross-host Gloo baseline.
 
 `--devices a,b` gives the device of rank 0 and rank 1 (`cpu`, `cuda`, `mps`). A pairing the package does not support is rejected before anything runs; nothing is silently moved to the CPU.
 
 ## Output
 
-Each rank prints one `TBCCL_TORCH_BENCH {json}` line: the operation, size, devices, warm-up and iteration counts, the raw per-iteration samples for every timed series, the verification result, CPU seconds, the interpreter, PyTorch, torch-tbccl and libtbccl versions and the TCP connections the process held. Logs go to stderr.
+Each rank prints one `BOLTCCL_TORCH_BENCH {json}` line: the operation, size, devices, warm-up and iteration counts, the raw per-iteration samples for every timed series, the verification result, CPU seconds, the interpreter, PyTorch, torch-boltccl and libboltccl versions and the TCP connections the process held. Logs go to stderr.

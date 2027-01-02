@@ -18,7 +18,7 @@ def _bindable(port):
 
 
 def free_ports(n):
-    # Endpoint ports also need their TBCCL data port (+1000) free.
+    # Endpoint ports also need their BoltCCL data port (+1000) free.
     out = []
     while len(out) < n:
         with socket.socket() as s:
@@ -45,7 +45,7 @@ def run_two_ranks():
                 MASTER_PORT=str(master),
                 RANK=str(rank),
                 WORLD_SIZE="2",
-                TBCCL_LOCAL_ENDPOINT="127.0.0.1:0",
+                BOLTCCL_LOCAL_ENDPOINT="127.0.0.1:0",
             )
             env.update(extra_env or {})
             procs.append(
@@ -71,7 +71,7 @@ def run_two_ranks():
 
 @pytest.fixture
 def run_ranks():
-    """Run a worker script as `world` processes on loopback with dynamically allocated TBCCL ports (host:0); return their (rc, output)."""
+    """Run a worker script as `world` processes on loopback with dynamically allocated BoltCCL ports (host:0); return their (rc, output)."""
 
     def run(script, world, timeout=90, extra_env=None, per_rank_env=None, args=()):
         master = free_ports(1)[0]
@@ -83,7 +83,7 @@ def run_ranks():
                 MASTER_PORT=str(master),
                 RANK=str(rank),
                 WORLD_SIZE=str(world),
-                TBCCL_LOCAL_ENDPOINT="127.0.0.1:0",
+                BOLTCCL_LOCAL_ENDPOINT="127.0.0.1:0",
             )
             env.update(extra_env or {})
             env.update((per_rank_env or {}).get(rank, {}))

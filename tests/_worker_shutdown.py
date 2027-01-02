@@ -5,9 +5,9 @@ import os
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
-dist.init_process_group("tbccl")
+dist.init_process_group("boltccl")
 rank = dist.get_rank()
 dev = torch.device(os.environ["DEVICE"] if os.environ.get("DEVICE") in ("cuda", "mps") and rank == 0 else "cpu")
 x = torch.ones(1024, device=dev)

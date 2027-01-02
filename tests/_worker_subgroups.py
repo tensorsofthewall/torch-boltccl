@@ -6,9 +6,9 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank, world = dist.get_rank(), dist.get_world_size()
 subsets = [[0, world - 1], [1, 2], list(range(1, world))]
 groups = [(ranks, dist.new_group(ranks)) for ranks in subsets]

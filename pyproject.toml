@@ -5,46 +5,53 @@ requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "torch-tbccl"
-dynamic = ["version"]
-description = "Out-of-tree PyTorch distributed backend ('tbccl') over an installed TBCCL runtime"
-readme = "README.md"
+name = "torch-boltccl"
+dynamic = ["version", "readme", "dependencies"]  # setup.py supplies: readme (README.md with absolute URLs, tools/pypi_readme.py); version and dependencies (both follow the torch series the extension is built against)
+description = "Out-of-tree PyTorch distributed backend ('boltccl') over the BoltCCL runtime (formerly torch-tbccl)"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Sandesh Bharadwaj" }]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: C++",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Environment :: GPU :: NVIDIA CUDA",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: System :: Distributed Computing",
 ]
+keywords = ["pytorch", "torch.distributed", "c10d", "process-group", "thunderbolt", "boltccl"]
 requires-python = ">=3.13,<3.14"  # the tested tuple: CPython 3.13 (the compiled extension is a cp313 module anyway)
-# The compiled extension is tied to one torch minor series (see torch_tbccl/_version.py); import fails with a rebuild hint on a mismatch.
-dependencies = ["torch>=2.13,<2.14"]
+# dependencies: setup.py writes `torch>=X.Y,<X.(Y+1)` for the series of the torch it compiles against (the extension is bound to that series; see torch_boltccl/_version.py).
+# The PyPI wheel is built against the binary-target series (2.16): `torch>=2.16,<2.17`. A source build against another installed torch states that torch's series instead,
+# so `pip install` never replaces the torch that is already there.
 
 [project.urls]
-Documentation = "https://torch-tbccl.tensorsofthewall.com/"
-Repository = "https://github.com/tensorsofthewall/torch-tbccl"
-Issues = "https://github.com/tensorsofthewall/torch-tbccl/issues"
+Documentation = "https://boltccl.tensorsofthewall.com/projects/torch/en/latest/"
+Changelog = "https://github.com/tensorsofthewall/torch-boltccl/blob/main/CHANGELOG.md"
+Repository = "https://github.com/tensorsofthewall/torch-boltccl"
+Issues = "https://github.com/tensorsofthewall/torch-boltccl/issues"
 
 [project.optional-dependencies]
 test = ["pytest", "numpy"]
 
 [tool.setuptools]
-packages = ["torch_tbccl"]
-
-[tool.setuptools.dynamic]
-version = { attr = "torch_tbccl._version.__version__" }
+packages = ["torch_boltccl"]
 
 [tool.uv]
-no-build-isolation-package = ["torch-tbccl"]
+no-build-isolation-package = ["torch-boltccl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
     "multiprocess: spawns one process per rank on loopback",
-    "cuda: needs a CUDA device and a CUDA-enabled torch-tbccl build",
-    "mps: needs a macOS MPS device and an MPS-enabled torch-tbccl build",
+    "cuda: needs a CUDA device and a CUDA-enabled torch-boltccl build",
+    "mps: needs a macOS MPS device and an MPS-enabled torch-boltccl build",
     "ddp: runs a real DistributedDataParallel workload",
-    "packaging: builds and inspects wheels / installs into clean environments (slow; needs TBCCL_ROOT)",
+    "packaging: builds and inspects wheels / installs into clean environments (slow; needs BOLTCCL_ROOT)",
     "physical: touches the Thunderbolt link or a second host; never part of a generic run",
 ]

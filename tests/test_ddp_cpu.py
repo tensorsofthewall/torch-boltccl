@@ -1,15 +1,15 @@
-"""Real DistributedDataParallel over torch-tbccl, CPU<->CPU on loopback (examples/ddp_train.py)."""
+"""Real DistributedDataParallel over torch-boltccl, CPU<->CPU on loopback (examples/ddp_train.py)."""
 import pytest
+from _results import assert_ranks_ok
 
 SCRIPT = "../examples/ddp_train.py"
 
 
 def run(run_two_ranks, *args, timeout=240, trace=False):
     results = run_two_ranks(
-        SCRIPT, timeout=timeout, args=args, extra_env={"TORCH_TBCCL_TRACE": "1"} if trace else None
+        SCRIPT, timeout=timeout, args=args, extra_env={"TORCH_BOLTCCL_TRACE": "1"} if trace else None
     )
-    for rc, out in results:
-        assert rc == 0, out
+    assert_ranks_ok(results)
     return [out for _, out in results]
 
 

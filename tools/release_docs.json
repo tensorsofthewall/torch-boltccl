@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "repo": "tensorsofthewall/torch-tbccl",
+  "repo": "tensorsofthewall/torch-boltccl",
   "scan": [
     "README.md",
     "MAINTENANCE.md",
@@ -15,7 +15,7 @@
   ],
   "exclude_reason": "Validation reports, decision records, the changelog page and the benchmark results page record what was true or measured for an earlier version and must keep those versions. They are not scanned for release URLs or artifact names.",
   "versions": {
-    "bundled_tbccl": "0.7.1"
+    "bundled_boltccl": "0.9.0"
   },
   "statements": [
     {
@@ -26,15 +26,15 @@
     },
     {
       "file": "README.md",
-      "find": "`torch_tbccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)`",
+      "find": "`torch_boltccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)`",
       "expect": "current",
-      "describe": "README expected torch_tbccl version"
+      "describe": "README expected torch_boltccl version"
     },
     {
       "file": "README.md",
-      "find": "`libtbccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)`",
-      "expect": "version:bundled_tbccl",
-      "describe": "README expected bundled libtbccl version"
+      "find": "`libboltccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)`",
+      "expect": "version:bundled_boltccl",
+      "describe": "README expected bundled libboltccl version"
     },
     {
       "file": "docs/index.md",
@@ -50,27 +50,27 @@
     },
     {
       "file": "docs/getting-started/install.md",
-      "find": "^torch_tbccl +(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
+      "find": "^torch_boltccl +(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
       "expect": "current",
-      "describe": "expected torch_tbccl output"
+      "describe": "expected torch_boltccl output"
     },
     {
       "file": "docs/getting-started/install.md",
-      "find": "^libtbccl +(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
-      "expect": "version:bundled_tbccl",
-      "describe": "expected bundled libtbccl output"
+      "find": "^libboltccl +(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
+      "expect": "version:bundled_boltccl",
+      "describe": "expected bundled libboltccl output"
     },
     {
       "file": "docs/getting-started/quickstart.md",
-      "find": "torch_tbccl=(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
+      "find": "torch_boltccl=(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
       "expect": "current",
-      "describe": "expected torch_tbccl in the quickstart output"
+      "describe": "expected torch_boltccl in the quickstart output"
     },
     {
       "file": "docs/getting-started/quickstart.md",
-      "find": "tbccl_runtime=(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
-      "expect": "version:bundled_tbccl",
-      "describe": "expected bundled TBCCL in the quickstart output"
+      "find": "boltccl_runtime=(?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?)",
+      "expect": "version:bundled_boltccl",
+      "describe": "expected bundled BoltCCL in the quickstart output"
     },
     {
       "file": "docs/reference/compatibility.md",
@@ -80,13 +80,13 @@
     },
     {
       "file": "docs/reference/compatibility.md",
-      "find": "contain libtbccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?) statically",
-      "expect": "version:bundled_tbccl",
-      "describe": "compatibility page bundled libtbccl"
+      "find": "contain libboltccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?) statically",
+      "expect": "version:bundled_boltccl",
+      "describe": "compatibility page bundled libboltccl"
     },
     {
       "file": "MAINTENANCE.md",
-      "find": "^torch-tbccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?):",
+      "find": "^torch-boltccl (?P<v>\\d+\\.\\d+\\.\\d+(?:rc\\d+)?):",
       "expect": "current",
       "describe": "MAINTENANCE supported release"
     }

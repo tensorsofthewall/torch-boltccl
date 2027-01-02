@@ -2,7 +2,7 @@
 
 #include "errors.hpp"
 
-namespace torch_tbccl
+namespace torch_boltccl
 {
 
 CompletionWorker::CompletionWorker() : thread_([this] { run(); }) {}
@@ -59,7 +59,7 @@ void CompletionWorker::run()
         }
         if (state->has_error())
             state->future->setError(std::make_exception_ptr(std::runtime_error(
-                "torch-tbccl: " + state->op_name + " failed: " + state->error())));
+                "torch-boltccl: " + state->op_name + " failed: " + state->error())));
         else
             state->future->markCompleted(c10::IValue(state->tensors));
         std::lock_guard<std::mutex> lock(mutex_);
@@ -67,4 +67,4 @@ void CompletionWorker::run()
     }
 }
 
-} // namespace torch_tbccl
+} // namespace torch_boltccl

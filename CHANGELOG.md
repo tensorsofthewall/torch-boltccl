@@ -2,6 +2,49 @@
 
 All notable user-facing changes are recorded here. The format follows Keep a Changelog, and the project follows Semantic Versioning once it has releases. 0.2.0 is the first release; it is experimental.
 
+## 0.4.0
+
+**Renamed: torch-tbccl is now torch-boltccl (Torch-BoltCCL), and BoltCCL was formerly TBCCL.** The distribution is `torch-boltccl`, the Python package is `torch_boltccl`, the c10d backend is `"boltccl"` and every variable is `BOLTCCL_*` / `TORCH_BOLTCCL_*`. There are no aliases: a variable of the old names (`TBCCL_*`, `TORCH_TBCCL_*`) is **refused** at import, not ignored (an ignored `TBCCL_TRANSPORT=tcp` could let a host with RDMA active select native). The wheels bundle BoltCCL 0.9.0 (C ABI 2; wire protocol 4 unchanged). Uninstall `torch-tbccl` before installing `torch-boltccl`. See `docs/getting-started/migration.md`.
+
+### Added
+
+- PyPI preparation (nothing is published): the wheel's long description uses absolute URLs of the tagged release, the project metadata has OS classifiers and the canonical documentation URL, and the manual `publish-pypi` workflow can upload the verified release wheels through Trusted Publishing (see `RELEASE.md`). There is no source distribution. `torch_boltccl` keeps its ownership of the `"boltccl"` backend name across `importlib.reload`.
+- **The wheel carries the experimental native RDMA transport of BoltCCL next to the TCP-only core**: two compiled modules, `torch_boltccl._C` (no RDMA dependency) and `torch_boltccl._C_native` (linked against a BoltCCL built with the native Verbs transport; `libibverbs.so.1` on Linux, `librdma.dylib` on macOS). `torch_boltccl/_loader.py` imports the native module only where the system RDMA library loads, and the TCP-only module everywhere else, so hosts without rdma-core behave exactly as before. A failing native import is an error, never a silent fallback. `TORCH_BOLTCCL_CORE=tcp|native` overrides the choice; `python -m torch_tbccl.info` reports `core`, `core_module` and `core_selection`. Whether a communicator then runs natively is BoltCCL's decision (a published Thunderbolt-RDMA device, two ranks, both ranks able to); see `docs/guides/native-transport.md`.
+- `tools/package_inspect.py` checks the two-module layout: the TCP-only module must not depend on an RDMA library, the native one must, and no RDMA library may be vendored.
+- `setup.py` refuses to build the two cores against prefixes that differ in anything but the native transport (BoltCCL version, C ABI, wire protocol, CUDA support); `tests/test_core_consistency.py` covers it with synthetic prefixes.
+
+### Changed
+
+- The wheels bundle BoltCCL 0.9.0 (C ABI 2, wire protocol 4 unchanged; 0.3.x bundled 0.7.1). The minimum BoltCCL for a source build is 0.9.0. The release workflow builds against the `v0.9.0` tag by default.
+- **PyTorch compatibility policy.** The compiled extension includes torch's c10d and ATen C++ headers, which have no stable ABI, so a binary is bound to one torch minor series and `import torch_boltccl` still refuses another series with a rebuild hint (now listing the validated series). What changed is how series are treated: `TESTED_TORCH_SERIES` (validated: 2.13) is separate from `SOURCE_COMPATIBLE_TORCH_SERIES` (2.14 and 2.16: the sources compile against their headers; a build and test run is pending), the PyPI wheel targets PyTorch 2.16 (`torch>=2.16,<2.17`), and wheels for other series carry a local version (`0.4.0+torch2.14`) and are GitHub release assets inside neutrally named ZIP archives (release-asset names are normalised, so the loose wheels are not attached). `setup.py` writes the version and the torch requirement from the torch it builds against, so a source build against the installed torch never asks pip to replace it. `pyproject.toml` no longer states a static torch requirement. No stable-ABI port: the LibTorch stable headers of 2.13, 2.14 and 2.16 contain no c10d interface. Details and evidence: `docs/reference/framework-compatibility.md`.
+- The MPS dispatch shim knows the c10d schemas of 2.13, 2.14 and 2.16 (read from each release's `Ops.cpp`) and for any other series warns at import and leaves only MPS unserved (CPU and CUDA are unaffected; `supported_devices()` drops `mps`). MPS has only been run on 2.13. A mismatched binary is now refused before it is loaded (the build records its torch in `torch_boltccl/_built_with.py`).
+- The headers of PyTorch 2.14 and later refuse C++17 (`#error C++20 or later compatible compiler is required`). PyTorch's `BuildExtension` already passes `-std=c++20` (2.13 as well), so a source build needs a C++20-capable compiler and nothing else changes.
+
+### Changed (carried from the development line)
+
+- A collective (`all_reduce`, `broadcast`, `all_gather`) that this rank refuses on its own arguments (a tensor that cannot be mapped, such as a
+  non-contiguous one or a dtype without a reduction; an operation outside the supported set; a root out of range) now **aborts the process group on every
+  rank**, then raises the same error as before on the refusing rank. The call never reaches BoltCCL, so without the abort the peers would pair their copy of
+  it with this rank's next collective. Operations the backend does not implement at all (`reduce`, `scatter`, ...) and one-rank groups are refused alike by
+  every rank and abort nothing. This keeps the contract of BoltCCL, which aborts the communicator when it rejects a collective at any group size
+  (float16/bfloat16 at three or more ranks, for example, now fails the group where it used to leave it usable). Point-to-point refusals are unchanged.
+  The reason a peer receives is best effort; the failure itself is not. Code that caught such an error and went on must recreate the process group.
+- `gather` (two ranks) joins the refusal rule: a rank that refuses its own `gather` arguments (an output list that does not match the input, a root out of
+  range, a tensor that cannot be mapped) now aborts the group instead of leaving the peer's half of the gather waiting. A group that is not two ranks is
+  still refused alike by every rank and aborts nothing.
+- A collective with **zero elements** is handed to BoltCCL like any other, except in a one-rank group. It used to be completed locally, which hid a count
+  disagreement (one rank passing zero elements while its peers pass some). From three ranks up BoltCCL now judges it and fails every rank with
+  `protocol_mismatch`. **With two ranks BoltCCL carries no descriptor and cannot see any count disagreement** (zero against eight, or eight against sixteen):
+  the call may complete on both ranks, or hang, and the leftover bytes can corrupt the next collective (a broadcast root with eight elements against an empty
+  peer was observed to hand the next `all_reduce` a wrong result without an error). Pass the same element count on every rank.
+
+### Fixed
+
+- Building against a BoltCCL prefix with the native Verbs transport: the extension now links what the static libraries need, as
+  the prefix's `boltccl.pc` exports it (`Libs.private`: `libibverbs` on Linux, `librdma` on macOS). Such a build previously
+  succeeded and then failed to import with an undefined symbol. TCP-only prefixes are linked as before. A native-enabled
+  build needs that library present to import.
+
 ## 0.3.1
 
 Security-maintenance patch release. There is no change to the adapter source (`csrc/`, `torch_tbccl/`), the supported PyTorch 2.13.x line, the TBCCL C ABI (1) or the wire protocol (4); the version string is the only source difference. It is experimental.

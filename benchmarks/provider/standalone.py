@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Standalone two-rank PyTorch communication benchmark on this machine (loopback), without the TBCCL benchmark suite.
+"""Standalone two-rank PyTorch communication benchmark on this machine (loopback), without the BoltCCL benchmark suite.
 
-    python standalone.py --op all_reduce --bytes 4096 [--backend tbccl|gloo] [--devices cpu,cpu] [--warmup 10] [--iterations 100] [--json]
+    python standalone.py --op all_reduce --bytes 4096 [--backend boltccl|gloo] [--devices cpu,cpu] [--warmup 10] [--iterations 100] [--json]
 
 It starts the two ranks of ``comm_bench.py`` as child processes with the environment ``torch.distributed`` needs, waits for them under a timeout and ends both if either fails or
 the timeout expires; it only ever signals processes it started. The reported value is the one the shared suite reports: the per-iteration maximum over the two ranks for collectives, the source rank's time for point-to-point operations. This is a
-smoke measurement on one machine: for two hosts, a physical link, remote cleanup and reports use the shared runner (``python -m benchmarks.suite`` from the tbccl checkout), or start
+smoke measurement on one machine: for two hosts, a physical link, remote cleanup and reports use the shared runner (``python -m benchmarks.suite`` from the boltccl checkout), or start
 the same ``comm_bench.py`` on each host yourself (see the README in this directory). Values from different machines or configurations must not be compared without the runner's checks.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-PREFIX = "TBCCL_TORCH_BENCH"
+PREFIX = "BOLTCCL_TORCH_BENCH"
 # operation -> the per-iteration sample series that is the operation's completion time (the same series the suite reports)
 SERIES = {"all_reduce": "completion_us", "broadcast": "completion_us", "all_gather": "completion_us", "p2p_ack": "completion_confirmed_us", "p2p_rtt": "round_trip_us",
           "all_reduce_async": "lifetime_us", "isend_irecv_ack": "completion_confirmed_us"}
@@ -60,10 +60,10 @@ def run(args):
     with tempfile.TemporaryDirectory() as tmp:
         try:
             for rank in (0, 1):
-                env = {k: v for k, v in os.environ.items() if not k.startswith("TBCCL_")}
+                env = {k: v for k, v in os.environ.items() if not k.startswith("BOLTCCL_")}
                 env.update(RANK=str(rank), WORLD_SIZE="2", MASTER_ADDR="127.0.0.1", MASTER_PORT=str(port))
-                if args.backend == "tbccl":
-                    env["TBCCL_LOCAL_ENDPOINT"] = "127.0.0.1:0"
+                if args.backend == "boltccl":
+                    env["BOLTCCL_LOCAL_ENDPOINT"] = "127.0.0.1:0"
                 argv = [sys.executable, str(HERE / "comm_bench.py"), "--backend", args.backend, "--devices", args.devices, "--op", args.op, "--bytes", str(args.bytes),
                         "--warmup", str(args.warmup), "--iterations", str(args.iterations), "--timeout", str(args.timeout), "--expect-addresses", "127.0.0.1,127.0.0.1"]
                 if args.backend == "gloo":
@@ -112,7 +112,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     p.add_argument("--op", required=True, choices=sorted(SERIES))
     p.add_argument("--bytes", type=int, default=4096)
-    p.add_argument("--backend", default="tbccl", choices=["tbccl", "gloo"])
+    p.add_argument("--backend", default="boltccl", choices=["boltccl", "gloo"])
     p.add_argument("--devices", default="cpu,cpu")
     p.add_argument("--warmup", type=int, default=10)
     p.add_argument("--iterations", type=int, default=100)

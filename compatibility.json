@@ -1,32 +1,125 @@
 {
   "schema_version": 1,
-  "project": "torch-tbccl",
+  "project": "torch-boltccl",
   "release_assets": [
-    "torch_tbccl-{version}-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
-    "torch_tbccl-{version}-cp313-cp313-macosx_14_0_arm64.whl"
+    "torch_boltccl-{version}-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "torch_boltccl-{version}-cp313-cp313-macosx_14_0_arm64.whl"
   ],
   "package": {
-    "development_version": "0.3.1",
+    "development_version": "0.4.0",
     "release_candidate": false,
-    "target_release": "0.3.1",
-    "released": true
+    "target_release": "0.4.0",
+    "released": false
   },
-  "python": {"requires": ">=3.13,<3.14"},
+  "python": {
+    "requires": ">=3.13,<3.14"
+  },
   "frameworks": {
-    "torch": {"series": ["2.13"], "tested_version": "2.13.0"}
+    "torch": {
+      "validated_series": [
+        "2.13"
+      ],
+      "validated_version": "2.13.0",
+      "source_compatible_series": [
+        "2.14",
+        "2.16"
+      ],
+      "binary_target_series": "2.16",
+      "known_incompatible_series": []
+    }
   },
-  "requires_tbccl": {
-    "minimum_package": "0.6.0",
-    "c_abi": [1],
-    "wire_protocol": [4]
+  "requires_boltccl": {
+    "minimum_package": "0.9.0",
+    "c_abi": [
+      2
+    ],
+    "wire_protocol": [
+      4
+    ]
   },
   "platforms": [
-    {"os": "linux", "arch": "x86_64", "devices": ["cpu", "cuda"], "cuda": "13"},
-    {"os": "macos", "arch": "arm64", "devices": ["cpu", "mps"]}
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "devices": [
+        "cpu",
+        "cuda"
+      ],
+      "cuda": "13"
+    },
+    {
+      "os": "macos",
+      "arch": "arm64",
+      "devices": [
+        "cpu",
+        "mps"
+      ]
+    }
   ],
   "validated_configurations": [
-    {"name": "linux-cuda-cpu", "world_sizes": [1, 2, 3, 4]},
-    {"name": "macos-cpu-mps", "world_sizes": [1, 2]},
-    {"name": "linux-cuda-macos-mps-thunderbolt", "world_sizes": [2]}
-  ]
+    {
+      "name": "linux-cuda-cpu",
+      "world_sizes": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "name": "macos-cpu-mps",
+      "world_sizes": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "linux-cuda-macos-mps-thunderbolt",
+      "world_sizes": [
+        2
+      ]
+    }
+  ],
+  "distribution": {
+    "name": "torch-boltccl",
+    "replaces": [
+      "torch-boltccl"
+    ],
+    "import_name": "torch_boltccl"
+  },
+  "secondary_wheel_archives": [
+    {
+      "name": "torch-boltccl-{version}-torch2.14-linux-x86_64-wheels.zip",
+      "torch_series": "2.14",
+      "platform": "linux-x86_64",
+      "wheels": [
+        "torch_boltccl-{version}+torch2.14-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+      ]
+    },
+    {
+      "name": "torch-boltccl-{version}-torch2.14-macos-arm64-wheels.zip",
+      "torch_series": "2.14",
+      "platform": "macos-arm64",
+      "wheels": [
+        "torch_boltccl-{version}+torch2.14-cp313-cp313-macosx_14_0_arm64.whl"
+      ]
+    },
+    {
+      "name": "torch-boltccl-{version}-torch2.13-linux-x86_64-wheels.zip",
+      "torch_series": "2.13",
+      "platform": "linux-x86_64",
+      "wheels": [
+        "torch_boltccl-{version}+torch2.13-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+      ]
+    },
+    {
+      "name": "torch-boltccl-{version}-torch2.13-macos-arm64-wheels.zip",
+      "torch_series": "2.13",
+      "platform": "macos-arm64",
+      "wheels": [
+        "torch_boltccl-{version}+torch2.13-cp313-cp313-macosx_14_0_arm64.whl"
+      ]
+    }
+  ],
+  "secondary_wheel_archives_note": "GitHub normalizes release-asset file names, and the local version segment of these wheels contains '+'. They are therefore attached only inside the neutrally named ZIP archives above (names limited to [A-Za-z0-9._-]); the inner wheels keep their exact, valid names. The archives are never uploaded to PyPI. The actual asset names and the sha256 of each archive are checked at publication (tools/verify_public_release.py --assets-json/--sums-file)."
 }

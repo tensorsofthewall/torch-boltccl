@@ -1,6 +1,6 @@
 # Distributed data parallel
 
-`torch.nn.parallel.DistributedDataParallel` works over the `tbccl` backend at world sizes 2 to 4, on CPU, with CUDA and CPU ranks together, with `find_unused_parameters`, and with any bucket size. It does **not** work at world size 1, because collectives on a one-rank group are rejected.
+`torch.nn.parallel.DistributedDataParallel` works over the `boltccl` backend at world sizes 2 to 4, on CPU, with CUDA and CPU ranks together, with `find_unused_parameters`, and with any bucket size. It does **not** work at world size 1, because collectives on a one-rank group are rejected.
 
 DDP uses three c10d operations, all supported:
 
@@ -10,7 +10,7 @@ DDP uses three c10d operations, all supported:
 | `broadcast` (one tensor, root 0) | shape metadata and initial parameter and buffer synchronization; per-forward buffer sync |
 | `allreduce` (`SUM`, Float32, one tensor) | one call per gradient bucket; the returned future is consumed by DDP's reducer |
 
-All three go through one ordered executor in TBCCL, so the order of collectives is the issue order on each rank.
+All three go through one ordered executor in BoltCCL, so the order of collectives is the issue order on each rank.
 
 ## Mixing point-to-point traffic with DDP
 
@@ -18,14 +18,14 @@ An application may exchange point-to-point messages on the same process group wh
 
 ## Faster gradient AllReduce between two hosts (opt-in)
 
-With two ranks on two hosts, the core runtime can overlap the two directions of the link inside each `allreduce`. It is off by default and is set with an environment variable that torch-tbccl passes through unchanged:
+With two ranks on two hosts, the core runtime can overlap the two directions of the link inside each `allreduce`. It is off by default and is set with an environment variable that torch-boltccl passes through unchanged:
 
 ```sh
-export TBCCL_ALLREDUCE_PIPELINE_BYTES=131072   # on both ranks, before init_process_group
+export BOLTCCL_ALLREDUCE_PIPELINE_BYTES=131072   # on both ranks, before init_process_group
 ```
 
-* **Set it on both ranks.** The value is not exchanged with the peer. One rank on its own gains little and can be slower (see the [TBCCL pipeline notes](https://tbccl.tensorsofthewall.com/en/latest/development/n2-all-reduce-pipeline.html)).
-* **It needs a TBCCL that has the pipeline.** torch-tbccl links the core runtime statically, so the variable only has an effect in a torch-tbccl build made against a TBCCL that includes the pipeline; a build against an earlier core ignores it.
+* **Set it on both ranks.** The value is not exchanged with the peer. One rank on its own gains little and can be slower (see the [BoltCCL pipeline notes](https://boltccl.tensorsofthewall.com/en/latest/development/n2-all-reduce-pipeline.html)).
+* **It needs a BoltCCL that has the pipeline.** torch-boltccl links the core runtime statically, so the variable only has an effect in a torch-boltccl build made against a BoltCCL that includes the pipeline; a build against an earlier core ignores it.
 * **Payloads under 256 KiB are unchanged**, and it does not apply to world sizes other than 2. Do not enable it for ranks on one machine: on loopback it was slower at small and medium gradient sizes.
 
 Measured on one Linux and Mac mini pair joined by Thunderbolt 4, with the synthetic MLP of the benchmark suite (about 33.6 MB of float32 gradients), batch 64 per rank, five launches per setting in each rank orientation, setting `0` against `131072` on both ranks:
@@ -41,10 +41,10 @@ With the setting on, the step time barely depended on the bucket cap. Limitation
 
 ### Thread-pool contention on the Mac rank
 
-PyTorch's intra-op thread pool (OpenMP) can compete with TBCCL's communication threads on a small machine. On the Mac rank, `OMP_NUM_THREADS=1` removed about 2 ms of the roughly 3 ms of extra latency a 16 MiB AllReduce showed inside PyTorch compared with the native benchmark; the effect was the same with and without the pipeline. This is a tuning suggestion, not a requirement: it also limits the CPU computation of that process, so try it on your workload and keep it only if the step time improves.
+PyTorch's intra-op thread pool (OpenMP) can compete with BoltCCL's communication threads on a small machine. On the Mac rank, `OMP_NUM_THREADS=1` removed about 2 ms of the roughly 3 ms of extra latency a 16 MiB AllReduce showed inside PyTorch compared with the native benchmark; the effect was the same with and without the pipeline. This is a tuning suggestion, not a requirement: it also limits the CPU computation of that process, so try it on your workload and keep it only if the step time improves.
 
 ## Example
 
 ```sh
-TBCCL_LOCAL_ENDPOINT=127.0.0.1:0 torchrun --standalone --nproc-per-node 2 examples/ddp_mlp.py
+BOLTCCL_LOCAL_ENDPOINT=127.0.0.1:0 torchrun --standalone --nproc-per-node 2 examples/ddp_mlp.py
 ```

@@ -1,6 +1,6 @@
-"""Minimal DistributedDataParallel training over the "tbccl" backend, checked against a single-process reference.
+"""Minimal DistributedDataParallel training over the "boltccl" backend, checked against a single-process reference.
 
-    TBCCL_LOCAL_ENDPOINT=127.0.0.1:0 torchrun --nproc-per-node 2 examples/ddp_mlp.py
+    BOLTCCL_LOCAL_ENDPOINT=127.0.0.1:0 torchrun --nproc-per-node 2 examples/ddp_mlp.py
 
 Every rank trains the same small MLP on its shard of one deterministic global batch (rank r takes rows [r*GB/W, (r+1)*GB/W)); DDP averages the shard
 gradients, which for equal shards equals the gradient of the global-batch mean loss. Each rank also trains a plain, non-distributed copy on the whole
@@ -24,7 +24,7 @@ import torch.distributed as dist
 import torch.nn as nn
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-import torch_tbccl  # noqa: F401  (registers the "tbccl" backend)
+import torch_boltccl  # noqa: F401  (registers the "boltccl" backend)
 
 IN, OUT = 8, 4
 
@@ -103,7 +103,7 @@ class SideChannel(threading.Thread):
 
 
 def train_cycle(args):
-    dist.init_process_group("tbccl", timeout=timedelta(seconds=args.timeout))
+    dist.init_process_group("boltccl", timeout=timedelta(seconds=args.timeout))
     rank, world = dist.get_rank(), dist.get_world_size()
     names = args.devices.split(",")
     dev = torch.device(names[rank] if len(names) > 1 else names[0])
@@ -112,8 +112,8 @@ def train_cycle(args):
 
     side = None
     if args.side_p2p > 0:
-        # MPS tensors are not usable from a second application thread while the main thread computes on MPS: PyTorch's torch.mps.synchronize() (which TBCCL also calls before touching an MPS buffer)
-        # trips a Metal assertion when two threads run it concurrently (reproduced without torch-tbccl,). The side channel therefore uses CPU tensors on an MPS rank.
+        # MPS tensors are not usable from a second application thread while the main thread computes on MPS: PyTorch's torch.mps.synchronize() (which BoltCCL also calls before touching an MPS buffer)
+        # trips a Metal assertion when two threads run it concurrently (reproduced without torch-boltccl,). The side channel therefore uses CPU tensors on an MPS rank.
         side = SideChannel(rank, world, torch.device("cpu") if dev.type == "mps" else dev, args.side_p2p)
         side.start()  # an application thread issuing isend/irecv on the SAME process group while DDP runs its gradient all_reduces
     ddp = DDP(MLP(args.hidden, args.unused).to(dev), bucket_cap_mb=args.bucket_cap_mb, find_unused_parameters=args.unused)

@@ -1,10 +1,10 @@
-"""Clean-install check: run with the Python of a venv that has torch-tbccl installed from a WHEEL, from a directory unrelated to the source checkout.
+"""Clean-install check: run with the Python of a venv that has torch-boltccl installed from a WHEEL, from a directory unrelated to the source checkout.
 
     cd <empty dir> && <venv>/bin/python clean_install_check.py [--device cpu|cuda|mps] [--json OUT]
 
 Parent: verifies the package was imported from an installed location (not a source tree, no PYTHONPATH, no editable finder), prints its info, then launches two ranks of this
-same script on loopback (rendezvous through PyTorch's env:// TCPStore; TBCCL endpoints on host:0). Each rank selects the backend only through torch.distributed
-(`init_process_group("tbccl")`) and runs: all_reduce SUM (float32, bfloat16), broadcast from rank 1, all_gather, send/recv, barrier, async all_reduce, destroy.
+same script on loopback (rendezvous through PyTorch's env:// TCPStore; BoltCCL endpoints on host:0). Each rank selects the backend only through torch.distributed
+(`init_process_group("boltccl")`) and runs: all_reduce SUM (float32, bfloat16), broadcast from rank 1, all_gather, send/recv, barrier, async all_reduce, destroy.
 Exit status 0 only when both ranks pass every check.
 """
 import argparse
@@ -23,12 +23,12 @@ def checks(device):
     import torch
     import torch.distributed as dist
 
-    import torch_tbccl  # noqa: F401  (registers the backend; the only non-torch import an application needs)
+    import torch_boltccl  # noqa: F401  (registers the backend; the only non-torch import an application needs)
 
     rank = int(os.environ["RANK"])
     dev = torch.device(device if rank == 0 or device == "cpu" else "cpu")
-    dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
-    assert dist.get_backend() == "tbccl", dist.get_backend()
+    dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
+    assert dist.get_backend() == "boltccl", dist.get_backend()
     out = {}
     x = (torch.arange(16, dtype=torch.float32) + rank * 100).to(dev)
     dist.all_reduce(x)
@@ -68,9 +68,9 @@ def checks(device):
 
 
 def child():
-    import torch_tbccl
+    import torch_boltccl
 
-    res = {"rank": int(os.environ["RANK"]), "checks": checks(os.environ["TORCH_TBCCL_CHECK_DEVICE"]), "torch_tbccl_file": torch_tbccl.__file__}
+    res = {"rank": int(os.environ["RANK"]), "checks": checks(os.environ["TORCH_BOLTCCL_CHECK_DEVICE"]), "torch_boltccl_file": torch_boltccl.__file__}
     print("CHILD " + json.dumps(res), flush=True)
 
 
@@ -81,31 +81,31 @@ def parent():
     ap.add_argument("--child", action="store_true")
     a = ap.parse_args()
     import torch
-    import torch_tbccl
+    import torch_boltccl
 
-    here = os.path.dirname(os.path.abspath(torch_tbccl.__file__))
+    here = os.path.dirname(os.path.abspath(torch_boltccl.__file__))
     problems = []
     if "site-packages" not in here:
-        problems.append(f"torch_tbccl was imported from {here}, not from an installed site-packages directory")
+        problems.append(f"torch_boltccl was imported from {here}, not from an installed site-packages directory")
     if os.environ.get("PYTHONPATH"):
         problems.append("PYTHONPATH is set")
     if os.path.exists(os.path.join(os.path.dirname(here), "setup.py")):
         problems.append("the import location sits next to a setup.py (a source checkout)")
-    info = torch_tbccl.info()
+    info = torch_boltccl.info()
     print("INFO " + json.dumps(info), flush=True)
     if a.device == "cuda" and not torch.cuda.is_available():
         problems.append("cuda requested but unavailable")
     if a.device == "mps":  # The MPS tensor is created through plain torch, and the installed wheel must advertise it
         if not torch.backends.mps.is_available():
             problems.append("mps requested but unavailable")
-        if "mps" not in torch_tbccl.supported_devices():
-            problems.append(f"the installed wheel does not report mps: {torch_tbccl.supported_devices()}")
+        if "mps" not in torch_boltccl.supported_devices():
+            problems.append(f"the installed wheel does not report mps: {torch_boltccl.supported_devices()}")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     procs = []
     for rank in range(2):
-        env = dict(os.environ, MASTER_ADDR="127.0.0.1", MASTER_PORT=str(port), RANK=str(rank), WORLD_SIZE="2", TBCCL_LOCAL_ENDPOINT="127.0.0.1:0", TORCH_TBCCL_CHECK_DEVICE=a.device)
+        env = dict(os.environ, MASTER_ADDR="127.0.0.1", MASTER_PORT=str(port), RANK=str(rank), WORLD_SIZE="2", BOLTCCL_LOCAL_ENDPOINT="127.0.0.1:0", TORCH_BOLTCCL_CHECK_DEVICE=a.device)
         procs.append(subprocess.Popen([sys.executable, os.path.abspath(__file__), "--child"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True))
     results = []
     for p in procs:

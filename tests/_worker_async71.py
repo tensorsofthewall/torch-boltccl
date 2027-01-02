@@ -15,12 +15,12 @@ from datetime import timedelta
 import torch
 import torch.distributed as dist
 
-import torch_tbccl  # noqa: F401
+import torch_boltccl  # noqa: F401
 from _procinfo import fd_count, os_threads, rss_mb
 
 mode = os.environ["TEST_MODE"]
 N = int(os.environ.get("N", "8"))
-dist.init_process_group("tbccl", timeout=timedelta(seconds=60))
+dist.init_process_group("boltccl", timeout=timedelta(seconds=60))
 rank = dist.get_rank()
 peer = 1 - rank
 dev = torch.device(os.environ["DEVICE_RANK0"] if os.environ.get("DEVICE_RANK0") in ("cuda", "mps") and rank == 0 else "cpu")
@@ -67,7 +67,7 @@ elif mode == "allreduce_outstanding":
     allreduce_batch(N)
 
 elif mode == "async_collectives":
-    # Collectives and P2P are independent ordering domains over one peer lane (TBCCL's contract): they must not be in flight at the same time on one group,
+    # Collectives and P2P are independent ordering domains over one peer lane (BoltCCL's contract): they must not be in flight at the same time on one group,
     # so the three collectives are pending together first, then (after they complete) the point-to-point pair.
     LATE = 1.0
     n = 1 << 20
@@ -110,7 +110,7 @@ elif mode == "async_collectives":
         print(f"async submit: 3 collectives in {submit * 1e3:.1f} ms, isend+irecv in {submit_p2p * 1e3:.1f} ms, all pending", flush=True)
 
 elif mode == "growth":
-    for _ in range(3):  # warm up allocators, the completion thread and TBCCL's staging
+    for _ in range(3):  # warm up allocators, the completion thread and BoltCCL's staging
         p2p_batch(32)
         allreduce_batch(32)
     gc.collect()

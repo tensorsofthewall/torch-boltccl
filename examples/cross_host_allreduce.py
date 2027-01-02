@@ -1,13 +1,13 @@
-"""Two-host Float32 SUM all_reduce over TBCCL (one process per host).
+"""Two-host Float32 SUM all_reduce over BoltCCL (one process per host).
 
-Rendezvous (PyTorch Store) and TBCCL data traffic are separate: MASTER_ADDR/MASTER_PORT locate the
-Store; each rank's TBCCL_LOCAL_ENDPOINT is its own data endpoint (TBCCL also uses that port + 1000
+Rendezvous (PyTorch Store) and BoltCCL data traffic are separate: MASTER_ADDR/MASTER_PORT locate the
+Store; each rank's BOLTCCL_LOCAL_ENDPOINT is its own data endpoint (BoltCCL also uses that port + 1000
 on rank 0). Example, Linux (CUDA tensor) = rank 0, Mac (CPU tensor) = rank 1 over Thunderbolt:
 
-  Linux: MASTER_ADDR=192.168.3.2 MASTER_PORT=29500 RANK=0 WORLD_SIZE=2 \
-         TBCCL_LOCAL_ENDPOINT=192.168.3.2:29600 python cross_host_allreduce.py --device cuda
-  Mac:   MASTER_ADDR=192.168.3.2 MASTER_PORT=29500 RANK=1 WORLD_SIZE=2 \
-         TBCCL_LOCAL_ENDPOINT=192.168.3.1:29600 python cross_host_allreduce.py --device cpu
+  Linux: MASTER_ADDR=192.168.77.2 MASTER_PORT=29500 RANK=0 WORLD_SIZE=2 \
+         BOLTCCL_LOCAL_ENDPOINT=192.168.77.2:29600 python cross_host_allreduce.py --device cuda
+  Mac:   MASTER_ADDR=192.168.77.2 MASTER_PORT=29500 RANK=1 WORLD_SIZE=2 \
+         BOLTCCL_LOCAL_ENDPOINT=192.168.77.1:29600 python cross_host_allreduce.py --device cpu
 """
 import argparse
 import datetime
@@ -17,7 +17,7 @@ import time
 import torch
 import torch.distributed as dist
 
-import torch_tbccl
+import torch_boltccl
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
@@ -26,11 +26,11 @@ parser.add_argument("--timeout", type=float, default=60.0, help="init/bootstrap 
 parser.add_argument("--iters", type=int, default=0, help="extra timed async rounds (0 = none)")
 args = parser.parse_args()
 
-dist.init_process_group("tbccl", timeout=datetime.timedelta(seconds=args.timeout))
+dist.init_process_group("boltccl", timeout=datetime.timedelta(seconds=args.timeout))
 rank = dist.get_rank()
 dev = torch.device(args.device)
 print(f"rank {rank}: device={dev} backend={dist.get_backend()} torch={torch.__version__} "
-      f"torch_tbccl={torch_tbccl.__version__} tbccl_runtime={torch_tbccl.runtime_version()}", flush=True)
+      f"torch_boltccl={torch_boltccl.__version__} boltccl_runtime={torch_boltccl.runtime_version()}", flush=True)
 
 n = args.count
 base = torch.arange(n, dtype=torch.float32) % 4096  # keeps every sum exactly representable

@@ -1,13 +1,13 @@
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
+from _results import assert_ranks_ok
 
 
 def run(run_two_ranks, mode, cuda_ranks="", timeout=300):
     results = run_two_ranks("_worker_lowprecision.py", timeout=timeout, extra_env={"TEST_MODE": mode, "CUDA_RANKS": cuda_ranks})
-    for rc, out in results:
-        assert rc == 0, out
+    assert_ranks_ok(results)
     assert [out.strip().splitlines()[-1] for _, out in results] == ["rank 0 ok", "rank 1 ok"]
 
 
@@ -17,8 +17,8 @@ def test_cpu_low_precision(run_two_ranks, mode):
 
 
 _CUDA = pytest.mark.skipif(
-    not (torch.cuda.is_available() and torch_tbccl.compiled_features()["cuda"]),
-    reason="needs a CUDA GPU and a CUDA-enabled torch-tbccl build",
+    not (torch.cuda.is_available() and torch_boltccl.compiled_features()["cuda"]),
+    reason="needs a CUDA GPU and a CUDA-enabled torch-boltccl build",
 )
 
 

@@ -4,13 +4,13 @@ cross_rank_max_abs_diff)."""
 import pytest
 import torch
 
-import torch_tbccl
+import torch_boltccl
 from test_ddp import run_ddp
 
 pytestmark = [
     pytest.mark.ddp,
     pytest.mark.multiprocess,
-    pytest.mark.skipif(not (torch.backends.mps.is_available() and torch_tbccl.compiled_features()["mps"]), reason="needs MPS and an MPS-enabled build"),
+    pytest.mark.skipif(not (torch.backends.mps.is_available() and torch_boltccl.compiled_features()["mps"]), reason="needs MPS and an MPS-enabled build"),
 ]
 
 

@@ -9,7 +9,7 @@ Phases, each measured on this rank's own monotonic clock:
   free          --steps steps with ONE device synchronization at the end of each step (the realistic step time; basis of steps/s and samples/s)
   phased        --steps steps with a measurement synchronization after forward, backward and the optimizer step (forward / backward / optimizer times)
   nosync        --steps steps under DistributedDataParallel.no_sync(): forward + backward + optimizer with NO communication: this rank's compute-only time
-  profile       (only with --profile and TORCH_TBCCL_TRACE=1) --profile-steps steps with gradient-ready hooks and the adapter's collective trace; reported as a summary
+  profile       (only with --profile and TORCH_BOLTCCL_TRACE=1) --profile-steps steps with gradient-ready hooks and the adapter's collective trace; reported as a summary
 Exposed communication per step = backward(phased) - backward(nosync) is an inference from two loops of the same process, not a measured interval.
 Nothing here subtracts clocks of different hosts. Raw per-step samples (microseconds) are printed.
 """
@@ -33,7 +33,7 @@ import torch.nn as nn  # noqa: E402
 from torch.nn.parallel import DistributedDataParallel as DDP  # noqa: E402
 
 p = argparse.ArgumentParser()
-p.add_argument("--backend", default="tbccl", choices=["tbccl", "gloo"])
+p.add_argument("--backend", default="boltccl", choices=["boltccl", "gloo"])
 p.add_argument("--devices", default="cpu,cpu")
 p.add_argument("--layers", type=int, default=4)
 p.add_argument("--width", type=int, default=512)
@@ -43,15 +43,15 @@ p.add_argument("--steps", type=int, default=30)
 p.add_argument("--warmup", type=int, default=5)
 p.add_argument("--correctness-steps", type=int, default=3)
 p.add_argument("--lr", type=float, default=0.01)
-p.add_argument("--profile", action="store_true", help="trace phase (needs TORCH_TBCCL_TRACE=1) and GPU utilization sampling; kept out of the timed phases")
+p.add_argument("--profile", action="store_true", help="trace phase (needs TORCH_BOLTCCL_TRACE=1) and GPU utilization sampling; kept out of the timed phases")
 p.add_argument("--profile-steps", type=int, default=20)
 p.add_argument("--timeout", type=float, default=300.0)
 p.add_argument("--gloo-address", default=None, help="gloo: bind the transport to this IPv4 address (an interface name can resolve to an IPv6 link-local address)")
 p.add_argument("--expect-addresses", default="")
 a = p.parse_args()
 
-if a.backend == "tbccl":
-    import torch_tbccl
+if a.backend == "boltccl":
+    import torch_boltccl
 if a.backend == "gloo" and a.gloo_address:
     gopts = dist.ProcessGroupGloo._Options()
     gopts._devices = [dist.ProcessGroupGloo.create_device(hostname=a.gloo_address)]
@@ -142,7 +142,7 @@ tol_x = 1e-5 if not same_type else 1e-6
 correct = bool(checks["finite"] and checks["constructor_sync_ok"] and checks["max_grad_rel_err"] <= 1e-3 and checks["max_param_rel_err"] <= 1e-4 and checks["cross_rank_max_abs_diff"] <= tol_x)
 checks.update({"tolerances": {"grad_rel": 1e-3, "param_rel": 1e-4, "cross_rank_abs": tol_x}, "passed": correct})
 if not correct:
-    C.emit("TBCCL_TORCH_DDP", {"schema": "tbccl-torch-bench/1", "kind": "ddp", "rank": rank, "correctness": checks, "failed": "correctness"})
+    C.emit("BOLTCCL_TORCH_DDP", {"schema": "boltccl-torch-bench/1", "kind": "ddp", "rank": rank, "correctness": checks, "failed": "correctness"})
     dist.destroy_process_group()
     sys.exit(3)
 
@@ -232,10 +232,10 @@ if a.profile:
 
     if dev.type == "cuda":
         threading.Thread(target=sampler, daemon=True).start()
-    trace_on = a.backend == "tbccl" and torch_tbccl.trace_enabled()
+    trace_on = a.backend == "boltccl" and torch_boltccl.trace_enabled()
     if trace_on:
-        torch_tbccl.trace_reset()
-        now_t = torch_tbccl.trace_now_ns
+        torch_boltccl.trace_reset()
+        now_t = torch_boltccl.trace_now_ns
         ready, steps_rec, cur = [], [], [0]
         for i, q in enumerate(model.parameters()):
             q.register_post_accumulate_grad_hook(lambda _q, i=i: ready.append((cur[0], i, now_t())))
@@ -262,7 +262,7 @@ if a.profile:
         profile["gpu_temperature_c"] = [s[1] for s in gpu_samples if isinstance(s[1], float)]
         profile["gpu_throttle_reasons"] = sorted({str(s[3]) for s in gpu_samples})
     if trace_on:
-        ev = [e for e in torch_tbccl.trace_events() if e["op"] == "allreduce"]
+        ev = [e for e in torch_boltccl.trace_events() if e["op"] == "allreduce"]
         rows, per = [], []
         layouts = []
         for st in steps_rec:
@@ -307,7 +307,7 @@ try:
     logging = {k: v for k, v in ddp._get_ddp_logging_data().items() if k in ("bucket_sizes", "num_buckets_reduced", "has_rebuilt_buckets", "rebuilt_bucket_sizes")}
 except Exception as error:  # noqa: BLE001
     warnings.append(f"ddp logging data unavailable: {type(error).__name__}")
-C.emit("TBCCL_TORCH_DDP", {"schema": "tbccl-torch-bench/1", "kind": "ddp", "rank": rank, "backend": a.backend, "device": str(dev), "peer_device": names[1 - rank], "model": f"deep-mlp-l{L}-w{W}",
+C.emit("BOLTCCL_TORCH_DDP", {"schema": "boltccl-torch-bench/1", "kind": "ddp", "rank": rank, "backend": a.backend, "device": str(dev), "peer_device": names[1 - rank], "model": f"deep-mlp-l{L}-w{W}",
                            "layers": L, "width": W, "batch": B, "global_batch": 2 * B, "bucket_cap_mb": a.bucket_cap_mb, "parameters": nparams, "grad_bytes_per_step": nparams * 4, "steps": a.steps, "warmup": a.warmup,
                            "lr": a.lr, "seed": 1234, "samples_us": S, "correctness": checks, "cpu_seconds": cpu1 - cpu0, "wall_seconds": wall1 - wall0, "peak_memory_bytes": int(peak),
                            "ddp_logging": logging, "profile": profile, "connections": connections, "expect_addresses": a.expect_addresses, "environment": C.environment(a.backend), "warnings": warnings, "pid": os.getpid()})

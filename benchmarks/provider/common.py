@@ -45,14 +45,14 @@ def environment(backend_name):
     if torch.cuda.is_available():
         env["cuda_device"] = torch.cuda.get_device_name(0)
     try:
-        import torch_tbccl
-        env["torch_tbccl"] = torch_tbccl.__version__
-        info = torch_tbccl.info() if callable(getattr(torch_tbccl, "info", None)) else {}
-        for key in ("libtbccl", "c_abi", "wire_protocol"):
+        import torch_boltccl
+        env["torch_boltccl"] = torch_boltccl.__version__
+        info = torch_boltccl.info() if callable(getattr(torch_boltccl, "info", None)) else {}
+        for key in ("libboltccl", "c_abi", "wire_protocol"):
             if isinstance(info, dict) and key in info:
                 env[key] = str(info[key])
     except Exception as error:  # noqa: BLE001 - recorded, not hidden
-        env["torch_tbccl_error"] = f"{type(error).__name__}: {error}"
+        env["torch_boltccl_error"] = f"{type(error).__name__}: {error}"
     return env
 
 

@@ -20,7 +20,7 @@ These numbers come from one pair of machines (a Linux CUDA host and a Mac) joine
 | machine | Intel Core i7-12800HX laptop, NVIDIA RTX 3070 Ti Laptop GPU (8 GiB), CUDA 13 | Apple M4 Mac mini, 16 GiB unified memory |
 | operating system | EndeavourOS, Linux 6.18 LTS | macOS 26.5.1 |
 | link | one direct Thunderbolt 4 cable between the two machines, IP over Thunderbolt, MTU 9000, TCP/IPv4 | |
-| software | PyTorch 2.13.0, torch-tbccl 0.2.0.dev0 (the development build that became 0.2.0), TBCCL 0.6.0 (C ABI 1, wire protocol 4), CPython 3.13 | same |
+| software | PyTorch 2.13.0, torch-boltccl 0.2.0.dev0 (the development build that became 0.2.0), BoltCCL 0.6.0 (C ABI 1, wire protocol 4), CPython 3.13 | same |
 
 Rank 0 ran on the Linux host and rank 1 on the Mac. "A to B" means the Linux host is the source.
 
@@ -28,16 +28,16 @@ Rank 0 ran on the Linux host and rank 1 on the Mac. "A to B" means the Linux hos
 
 ## Point-to-point and blocking collectives, CPU tensors
 
-Timing scope: `p2p_ack` is the source's time from before `send` until the destination's acknowledgement arrived; `p2p_rtt` is a round trip; the collective is the per-iteration maximum over the ranks. Each cell is the median over independent process-pair repetitions of that repetition's median (six pairs for the comparison rows, in three interleaved native/torch-tbccl blocks). Correctness: every transfer was verified bit for bit.
+Timing scope: `p2p_ack` is the source's time from before `send` until the destination's acknowledgement arrived; `p2p_rtt` is a round trip; the collective is the per-iteration maximum over the ranks. Each cell is the median over independent process-pair repetitions of that repetition's median (six pairs for the comparison rows, in three interleaved native/torch-boltccl blocks). Correctness: every transfer was verified bit for bit.
 
-| Workload (cpu/cpu, float32) | torch-tbccl | native TBCCL, same scope | Notes |
+| Workload (cpu/cpu, float32) | torch-boltccl | native BoltCCL, same scope | Notes |
 |---|---|---|---|
 | send/recv + ACK, 4 KiB, A to B | 242 us | two modes: 124, 125, 127, 227, 233, 263 us | at this size the process pairs fall in two latency groups (about 125 us or 230-260 us), so a single "difference" does not exist |
 | send/recv + ACK, 16 MiB, A to B | 10,740 us | 8,697 us | +22.3% in the paired comparison (exact signed-rank p = 0.031); the native baseline itself varied 26% between process pairs |
 | ping-pong round trip, 4 KiB | 247 us | not measured in the same scope | a round trip; not halved into a one-way latency |
 | blocking `all_reduce`, 1 MiB | 1,796 us (range 1,763-1,850) | not comparable | the PyTorch call returning on the slowest rank is a different scope from the native benchmark's |
 
-**How to read this.** The 16 MiB difference is an *observed difference between two measurements* made in the same way. It is not an isolated "adapter overhead": it includes the Python and PyTorch dispatch path, the way the benchmark builds and verifies tensors, and anything else that differs between the two programs, and this campaign did not separate those. Under the strict comparison rule used by the TBCCL benchmark runner, with a native baseline that itself varied by 26%, the classification for both rows is *indeterminate*, not *regression*. Treat 4 KiB as latency- and variability-bound.
+**How to read this.** The 16 MiB difference is an *observed difference between two measurements* made in the same way. It is not an isolated "adapter overhead": it includes the Python and PyTorch dispatch path, the way the benchmark builds and verifies tensors, and anything else that differs between the two programs, and this campaign did not separate those. Under the strict comparison rule used by the BoltCCL benchmark runner, with a native baseline that itself varied by 26%, the classification for both rows is *indeterminate*, not *regression*. Treat 4 KiB as latency- and variability-bound.
 
 ```{raw} html
 :file: charts/p2p-native-comparison.html
@@ -51,7 +51,7 @@ The chart is drawn so that the classification is part of it. Two bars that diffe
 
 ## DDP training step, CUDA and MPS
 
-Linux CUDA rank and macOS MPS rank, model M (8 layers, width 1024, 33.6 MB of gradients), batch 64 per rank, float32, tbccl backend. The value is the median step time of the slower rank, then the median of three independent repetitions of 20 steps each.
+Linux CUDA rank and macOS MPS rank, model M (8 layers, width 1024, 33.6 MB of gradients), batch 64 per rank, float32, boltccl backend. The value is the median step time of the slower rank, then the median of three independent repetitions of 20 steps each.
 
 | bucket cap | step time (median) | range over 3 repetitions |
 |---|---|---|
@@ -82,7 +82,7 @@ What was tested is limited to what the tables above show. Anything else is a rea
 ## Limitations of these results
 
 * One pair of machines, one cable, one PyTorch build. Nothing here applies to other Thunderbolt generations, other operating systems or other GPU families.
-* A development build of torch-tbccl (0.2.0.dev0) was measured; re-measure on the release before quoting.
+* A development build of torch-boltccl (0.2.0.dev0) was measured; re-measure on the release before quoting.
 * Three to six independent repetitions per cell: enough for effects of tens of percent, not for small ones.
 * Round trips are reported as round trips. Differences between PyTorch and the native benchmark are observations, not adapter costs.
 * AER was unavailable (see above).

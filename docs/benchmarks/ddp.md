@@ -15,11 +15,11 @@
 
 ```sh
 # one machine, CPU (a smoke test, not a performance claim)
-RANK=0 WORLD_SIZE=2 MASTER_ADDR=127.0.0.1 MASTER_PORT=<PORT> TBCCL_LOCAL_ENDPOINT=127.0.0.1:0 \
-  python benchmarks/provider/ddp_bench.py --backend tbccl --devices cpu,cpu --layers 2 --width 256 --batch 16 --steps 8 &
-RANK=1 WORLD_SIZE=2 MASTER_ADDR=127.0.0.1 MASTER_PORT=<PORT> TBCCL_LOCAL_ENDPOINT=127.0.0.1:0 \
-  python benchmarks/provider/ddp_bench.py --backend tbccl --devices cpu,cpu --layers 2 --width 256 --batch 16 --steps 8
+RANK=0 WORLD_SIZE=2 MASTER_ADDR=127.0.0.1 MASTER_PORT=<PORT> BOLTCCL_LOCAL_ENDPOINT=127.0.0.1:0 \
+  python benchmarks/provider/ddp_bench.py --backend boltccl --devices cpu,cpu --layers 2 --width 256 --batch 16 --steps 8 &
+RANK=1 WORLD_SIZE=2 MASTER_ADDR=127.0.0.1 MASTER_PORT=<PORT> BOLTCCL_LOCAL_ENDPOINT=127.0.0.1:0 \
+  python benchmarks/provider/ddp_bench.py --backend boltccl --devices cpu,cpu --layers 2 --width 256 --batch 16 --steps 8
 wait
 ```
 
-For two machines, start one rank on each as in [getting started](getting-started.md), with the link addresses; the runner automates the launch, the checks and the cleanup. Each rank prints one `TBCCL_TORCH_DDP {json}` line, including the raw per-step times.
+For two machines, start one rank on each as in [getting started](getting-started.md), with the link addresses; the runner automates the launch, the checks and the cleanup. Each rank prints one `BOLTCCL_TORCH_DDP {json}` line, including the raw per-step times.

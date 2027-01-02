@@ -1,4 +1,4 @@
-"""Real torch.nn.parallel.DistributedDataParallel over torch-tbccl (one process per rank, world_size 2).
+"""Real torch.nn.parallel.DistributedDataParallel over torch-boltccl (one process per rank, world_size 2).
 
 Deterministic Float32 MLP; checks against an independent CPU reference that never touches the backend.
 Modes (--mode):
@@ -25,7 +25,7 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 
-import torch_tbccl
+import torch_boltccl
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 p = argparse.ArgumentParser()
@@ -40,12 +40,12 @@ p.add_argument("--layers", type=int, default=0, help="deep Linear stack (bucket 
 p.add_argument("--width", type=int, default=512)
 p.add_argument("--warmup", type=int, default=0, help="leading steps excluded from the analysis")
 p.add_argument("--stages", action="store_true", help="print bring-up stage markers (cross-host order)")
-p.add_argument("--json", default=None, help="write the trace + per-step summary here (needs TORCH_TBCCL_TRACE=1)")
+p.add_argument("--json", default=None, help="write the trace + per-step summary here (needs TORCH_BOLTCCL_TRACE=1)")
 args = p.parse_args()
 if os.environ.get("DDP_HANG_DUMP"):  # debugging aid: dump all Python stacks if still running after N seconds
     faulthandler.dump_traceback_later(float(os.environ["DDP_HANG_DUMP"]), exit=True)
 
-dist.init_process_group("tbccl", timeout=datetime.timedelta(seconds=args.timeout))
+dist.init_process_group("boltccl", timeout=datetime.timedelta(seconds=args.timeout))
 rank = dist.get_rank()
 dev = torch.device(args.devices.split(",")[rank] if args.devices else args.device)
 log = lambda *a: print(f"rank {rank}:", *a, flush=True)  # noqa: E731
@@ -150,7 +150,7 @@ opt = torch.optim.SGD(ddp.parameters(), lr=0.05)
 ref_opt = torch.optim.SGD(ref.parameters(), lr=0.05)
 max_grad_err = max_param_err = 0.0
 step_ms = []
-now = torch_tbccl.trace_now_ns
+now = torch_boltccl.trace_now_ns
 ready = []   # (step, param index, ns): when each gradient was accumulated (diagnostic; no synchronization)
 steps_rec = []
 cur_step = [0]
@@ -196,8 +196,8 @@ for step in range(args.steps):
 log(f"{args.steps} steps: max|grad - reference| = {max_grad_err:.2e}, max|param - reference| = {max_param_err:.2e}",
     "OK" if not bad else "FAIL")
 
-if torch_tbccl.trace_enabled():
-    ev = torch_tbccl.trace_events()
+if torch_boltccl.trace_enabled():
+    ev = torch_boltccl.trace_events()
     log("collectives recorded:", {k: sum(e["op"] == k for e in ev) for k in sorted({e["op"] for e in ev})})
     if args.json:
         with open(args.json, "w") as fh:
