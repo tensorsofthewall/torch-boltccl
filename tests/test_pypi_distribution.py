@@ -267,7 +267,7 @@ class PromisesNoAvailabilityYet(unittest.TestCase):
         return [p for p in files if "validation" not in p.parts and "_build" not in p.parts]
 
     def test_no_fenced_block_installs_the_bare_package_name(self):
-        bare = re.compile(r"(?:pip|uv pip) install\b(?![^\n]*(?:https?://|\.whl|\s-e\s|\s\.(?:\s|$)|install_adapter))[^\n]*\btorch-boltccl\b(?!\.|/)")
+        bare = re.compile(r"(?:pip|uv pip) install\b(?![^\n]*(?:https?://|\.whl|\s-e\s|\s\.(?:\s|$)))[^\n]*\btorch-boltccl\b(?!\.|/)")
         for page in self.pages():
             inside, block = False, []
             for line in page.read_text(encoding="utf-8").split("\n"):

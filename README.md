@@ -57,8 +57,6 @@ uv pip install --python .venv/bin/python --no-deps https://github.com/tensorsoft
 
 **PyPI.** A PyPI listing of the same wheels is planned; a version is available there only once it is listed on pypi.org. When it is, `uv pip install --python .venv/bin/python torch-boltccl` installs the wheel for the platforms above; the PyPI wheel is the one binary target, built for PyTorch 2.16 (`torch>=2.16,<2.17`). The release-wheel commands above do not depend on it. There is no source distribution: other platforms [build from source](docs/getting-started/install.md#build-from-source).
 
-**Optional helper.** [`install_adapter.py`](https://boltccl.tensorsofthewall.com/en/latest/getting-started/install-adapters.html) picks the one wheel that matches the environment you name, checks the PyTorch pin and the CUDA/CPU/MPS pairing, verifies the wheel's SHA-256 against the release, installs it with `--no-deps` and runs the check below. It never installs, upgrades or removes PyTorch, and `--dry-run` prints the manual commands. After creating the environment and installing PyTorch as above: `python3 install_adapter.py install --adapter torch --python .venv/bin/python --device cuda` (`cpu`, or `mps` on a Mac). The commands above keep working without it.
-
 ## Framework compatibility
 
 A compiled extension is bound to one PyTorch minor series, because PyTorch's C++ headers (c10d, ATen) have no stable ABI. torch-boltccl therefore ships wheels that name their series and builds from source against the PyTorch you already have; it never asks you to replace it. Evidence and per-version results: [framework compatibility reference](docs/reference/framework-compatibility.md).
@@ -129,6 +127,10 @@ Reductions are `SUM` only; float16/bfloat16 reductions only at world size 2; `ga
 ## License
 
 torch-boltccl is licensed under the Apache License, Version 2.0 (see `LICENSE`). Copyright 2026 Sandesh Bharadwaj.
+
+## Acknowledgements
+
+Zhaofeng Li's [tb4-rdma-enabler](https://github.com/zhaofengli/tb4-rdma-enabler) made RDMA over Thunderbolt 4 on Macs possible to try; the [macOS RDMA guide](https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/MACOS_RDMA.html) documents the procedure behind the optional native transport of this adapter.
 
 ## Independence
 

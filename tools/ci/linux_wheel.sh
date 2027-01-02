@@ -11,9 +11,16 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 bash "$HERE/distrust_emsign.sh"
 bash "$HERE/bootstrap_pip.sh" /opt/python/cp313-cp313/bin/python
 dnf config-manager --add-repo https://developer.download.nvidia.com/compute/cuda/repos/rhel8/x86_64/cuda-rhel8.repo
-dnf install -y -q cuda-nvcc-13-0-13.0.88-1 cuda-cudart-devel-13-0-13.0.96-1 cuda-driver-devel-13-0-13.0.96-1
-export PATH=/usr/local/cuda-13.0/bin:/opt/python/cp313-cp313/bin:$PATH
-# PyTorch $TORCH_VERSION from PyPI (the workflow passes it; the wheel is stamped with that torch series by setup.py): the Linux build brings the CUDA runtime as pip packages (CUDA 13.0 for 2.13 and 2.14; CUDA 13.2 for 2.16.0, per its PyPI metadata, while the toolkit installed above is 13.0: whether a wheel built with the 13.0 toolkit headers runs against the 13.2 runtime is not verified, and the pins below need review when the 2.16 wheel is built), which is what the wheel is repaired against
+# The CUDA toolkit follows the CUDA runtime of the PyTorch series being built against, so the headers and the runtime the wheel is repaired against agree (PyPI metadata, read 2027-01-02):
+# torch 2.13 and 2.14 use CUDA 13.0; torch 2.16 uses CUDA 13.2 (cuda-toolkit==13.2.2). Other series are refused here rather than built with a guessed toolkit.
+case "${TORCH_VERSION:?set TORCH_VERSION}" in
+    2.13.*|2.14.*) CUDA_DIR=13.0; CUDA_PKGS="cuda-nvcc-13-0-13.0.88-1 cuda-cudart-devel-13-0-13.0.96-1 cuda-driver-devel-13-0-13.0.96-1" ;;
+    2.16.*)        CUDA_DIR=13.2; CUDA_PKGS="cuda-nvcc-13-2-13.2.86-1 cuda-cudart-devel-13-2-13.2.86-1 cuda-driver-devel-13-2-13.2.86-1" ;;
+    *) echo "no CUDA toolkit is defined for torch $TORCH_VERSION (tools/ci/linux_wheel.sh)" >&2; exit 1 ;;
+esac
+dnf install -y -q $CUDA_PKGS
+export PATH=/usr/local/cuda-$CUDA_DIR/bin:/opt/python/cp313-cp313/bin:$PATH
+# PyTorch $TORCH_VERSION from PyPI (the workflow passes it; the wheel is stamped with that torch series by setup.py): the Linux build brings the CUDA runtime as pip packages, which is what the wheel is repaired against
 pip install -q "torch==${TORCH_VERSION:?set TORCH_VERSION}" "build==1.6.1" "auditwheel==6.8.2" "patchelf==0.17.2.4" numpy setuptools wheel
 mkdir -p "$OUT/inputs" /w
 pip freeze > "$OUT/build-environment.txt"; rpm -qa 'cuda*' 'libnv*' | sort >> "$OUT/build-environment.txt"

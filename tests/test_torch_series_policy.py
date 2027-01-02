@@ -164,3 +164,13 @@ def test_an_unknown_series_disables_only_mps(monkeypatch, recwarn):
     assert module.supported_devices() == ["cpu"]
     assert module.info()["mps_unavailable_reason"]
     assert [w for w in recwarn if "MPS tensors are not served" in str(w.message)]
+
+
+def test_the_linux_wheel_build_pins_the_cuda_toolkit_of_each_torch_series():
+    """The toolkit the wheel is compiled with follows the CUDA runtime of the torch series (13.0 for 2.13 and 2.14, 13.2 for 2.16); an undefined series is refused, not guessed."""
+    text = open(os.path.join(ROOT, "tools", "ci", "linux_wheel.sh")).read()
+    case = text[text.index('case "${TORCH_VERSION'):text.index("esac")]
+    assert re.search(r"2\.13\.\*\|2\.14\.\*\)[^\n]*cuda-nvcc-13-0-13\.0\.\d+-1", case)
+    assert re.search(r"2\.16\.\*\)[^\n]*cuda-nvcc-13-2-13\.2\.\d+-1[^\n]*cuda-cudart-devel-13-2-13\.2\.\d+-1[^\n]*cuda-driver-devel-13-2-13\.2\.\d+-1", case)
+    assert "exit 1" in case and "no CUDA toolkit is defined" in case
+    assert "/usr/local/cuda-$CUDA_DIR/bin" in text and "/usr/local/cuda-13.0/bin" not in text
