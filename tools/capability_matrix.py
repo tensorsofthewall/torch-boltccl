@@ -39,7 +39,7 @@ BYTE_DTYPES = ["int8", "uint8", "int16", "int32", "int64", "float16", "bfloat16"
 REDUCE_DTYPES = ["int8", "uint8", "int16", "int32", "int64", "float16", "bfloat16", "float32", "float64", "bool"]
 REDUCE_OPS = ["SUM", "PRODUCT", "MIN", "MAX", "AVG", "BAND"]
 SIZES = [("scalar", None), ("1el", 1), ("8B", 8), ("64B", 64), ("37el", "37"), ("2D", "2d"), ("2KiB", 2048), ("16KiB", 16384), ("1MiB", 1 << 20)]
-UNSUPPORTED_OPS = ["reduce", "scatter", "all_to_all", "all_to_all_single", "reduce_scatter", "reduce_scatter_tensor", "all_gather_into_tensor", "scatter_object_list"]
+UNSUPPORTED_OPS = ["reduce", "scatter", "all_to_all", "all_to_all_single", "reduce_scatter", "reduce_scatter_tensor", "scatter_object_list"]
 
 
 MPS_UNCREATABLE = ("float64", "float8_e4m3fn")  # torch refuses to create these on MPS (not a BoltCCL limit)
@@ -52,7 +52,7 @@ def expected_status(op, dtype, world, devmode="cpu"):
         return "NA"
     if op in ("send/recv", "isend/irecv"):
         return "NA" if world < 2 else "PASS"
-    if op in ("broadcast", "all_gather"):
+    if op in ("broadcast", "all_gather", "all_gather_into_tensor"):
         return "REJECTED" if world < 2 else "PASS"
     if op == "gather":
         return "PASS" if world == 2 else "REJECTED"  # 2-rank groups only
@@ -196,6 +196,19 @@ def worker(a):
         for r in range(world):
             need(eq_bytes(outs[r], pattern(r, shape, dt)), f"slot {r}")
 
+    def case_allgather_base(dtname, label, spec):
+        # all_gather_into_tensor: one flat output of world_size blocks, asynchronous completion checked through the returned Work.
+        dt = tdtype(dtname)
+        shape = shape_for(label, spec, dt)
+        mine = pattern(rank, shape, dt).to(dev)
+        out = torch.zeros(world * mine.numel(), dtype=dt).to(dev)
+        dist.all_gather_into_tensor(out, mine)
+        for r in range(world):
+            need(eq_bytes(out[r * mine.numel() : (r + 1) * mine.numel()].reshape(shape), pattern(r, shape, dt)), f"block {r}")
+        out2 = torch.zeros(world * mine.numel(), dtype=dt).to(dev)
+        dist.all_gather_into_tensor(out2, mine, async_op=True).wait()
+        need(eq_bytes(out2, out), "async result differs from the synchronous one")
+
     def case_gather(dtname, label, spec):
         dt = tdtype(dtname)
         shape = shape_for(label, spec, dt)
@@ -286,7 +299,6 @@ def worker(a):
             "all_to_all_single": lambda: dist.all_to_all_single(torch.zeros_like(t), t),
             "reduce_scatter": lambda: dist.reduce_scatter(s, lst),
             "reduce_scatter_tensor": lambda: dist.reduce_scatter_tensor(s, t),
-            "all_gather_into_tensor": lambda: dist.all_gather_into_tensor(torch.zeros_like(t), s),
             "scatter_object_list": lambda: dist.scatter_object_list([None], [rank] * world if rank == 0 else None, src=0),
         }
         calls[opname]()
@@ -312,6 +324,8 @@ def worker(a):
                         raise ValueError("torch-boltccl: invalid argument: tensor must be contiguous (n/a rank)")
                 elif opname == "all_gather":
                     dist.all_gather([v.clone() for _ in range(world)], v)
+                elif opname == "all_gather_into_tensor":
+                    dist.all_gather_into_tensor(torch.zeros(world * v.numel(), dtype=v.dtype, device=v.device), v)
             except Exception as e:  # noqa: BLE001
                 if "contiguous" not in str(e):
                     raise
@@ -353,7 +367,7 @@ def worker(a):
 
     cases = []
     for dtn in BYTE_DTYPES:
-        for fam, fn in (("send/recv", case_sendrecv), ("isend/irecv", case_isendirecv), ("broadcast", case_broadcast), ("all_gather", case_allgather), ("gather", case_gather)):
+        for fam, fn in (("send/recv", case_sendrecv), ("isend/irecv", case_isendirecv), ("broadcast", case_broadcast), ("all_gather", case_allgather), ("all_gather_into_tensor", case_allgather_base), ("gather", case_gather)):
             cases.append((fam, dtn, "", lambda fn=fn, dtn=dtn: over_sizes(lambda lb, sp: fn(dtn, lb, sp))))
     for dtn in REDUCE_DTYPES:
         for opn in REDUCE_OPS:
@@ -364,7 +378,7 @@ def worker(a):
         cases.append((k, "-", "", lambda k=k: case_object(k)))
     for opn in UNSUPPORTED_OPS:
         cases.append((opn, "-", "", lambda opn=opn: case_unsupported(opn)))
-    for opn in ("all_reduce", "broadcast", "send_recv", "all_gather"):
+    for opn in ("all_reduce", "broadcast", "send_recv", "all_gather", "all_gather_into_tensor"):
         cases.append((f"noncontiguous {opn}", "float32", "", lambda opn=opn: case_noncontig(opn)))
     for opn in ("all_reduce", "broadcast", "recv"):
         cases.append((f"in-place {opn}", "float32", "", lambda opn=opn: case_inplace(opn)))
@@ -584,7 +598,7 @@ def cmd_render(a):
            f"torch {doc['torch']}, torch-boltccl {doc['torch_boltccl']}, libboltccl {doc['runtime']}. Source: `tools/capability_matrix.py`, raw data `{os.path.basename(a.file)}`.\n",
            "Cell = result of the whole case (all 9 payload shapes, all root/destination variants). `pass (n)`: n dtype cases passed. Devmodes: cpu = all ranks CPU; "
            "cuda0 = rank 0 on CUDA, others CPU (heterogeneous); cudaall = every rank on the one GPU (shared, not multi-GPU); mps0 = rank 0 on MPS, others CPU. n/a for float64 and float8 on mps0: torch cannot create those tensors on MPS.\n"]
-    byte_ops = ["send/recv", "isend/irecv", "broadcast", "all_gather", "gather"]
+    byte_ops = ["send/recv", "isend/irecv", "broadcast", "all_gather", "all_gather_into_tensor", "gather"]
     out.append("## Master matrix (the plan's minimum rows)\n")
     out.append("CUDA = rank 0 on CUDA with the other ranks on CPU (cuda0) and every rank on the one GPU (cudaall); `pass` only when BOTH pass, otherwise the two results are shown.\n")
     out.append("| Operation | Device | dtype | " + " | ".join(f"W{w}" for w in worlds) + " |\n|---|---|---|" + "---:|" * len(worlds))
@@ -610,7 +624,7 @@ def cmd_render(a):
         for dm in devmodes:
             out.append(f"| all_reduce {opn} | {dm} | " + " | ".join(agg([f"all_reduce {opn}"], REDUCE_DTYPES, dm, w) for w in worlds) + " |")
     out.append("\n## Other\n")
-    other = ["barrier", "batch_isend_irecv", "all_gather_object", "broadcast_object_list", "gather_object"] + UNSUPPORTED_OPS + [f"noncontiguous {x}" for x in ("all_reduce", "broadcast", "send_recv", "all_gather")] + [f"in-place {x}" for x in ("all_reduce", "broadcast", "recv")]
+    other = ["barrier", "batch_isend_irecv", "all_gather_object", "broadcast_object_list", "gather_object"] + UNSUPPORTED_OPS + [f"noncontiguous {x}" for x in ("all_reduce", "broadcast", "send_recv", "all_gather", "all_gather_into_tensor")] + [f"in-place {x}" for x in ("all_reduce", "broadcast", "recv")]
     out.append("| Operation | Devmode | " + " | ".join(f"W{w}" for w in worlds) + " |\n|---|---|" + "---:|" * len(worlds))
     for op in other:
         for dm in devmodes:

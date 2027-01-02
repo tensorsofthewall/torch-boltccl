@@ -109,6 +109,9 @@ def dtypes():
         outs = [torch.zeros(n, dtype=dt, device=dev) for _ in range(2)]
         dist.all_gather(outs, mine.to(dev))
         assert all(same_bits(outs[r], payload(r, n * b.element_size(), dt, tag=3)) for r in range(2)), f"all_gather {dt}"
+        flat = torch.zeros(2 * n, dtype=dt, device=dev)
+        dist.all_gather_into_tensor(flat, mine.to(dev))
+        assert all(same_bits(flat[r * n : (r + 1) * n], payload(r, n * b.element_size(), dt, tag=3)) for r in range(2)), f"all_gather_into_tensor {dt}"
     # reductions: exact small integers
     for dt in (torch.float32, torch.float16, torch.bfloat16, torch.int32, torch.int64, torch.int8, torch.uint8, torch.float64):
         if dt not in ok:

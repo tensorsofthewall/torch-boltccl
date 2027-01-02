@@ -63,7 +63,7 @@ The only source shim is `csrc/torch_compat.hpp`. Only the MPS dispatch needed it
 
 ## MPS dispatch
 
-PyTorch registers no c10d kernels for the MPS dispatch key (`Ops.cpp` has no MPS registration; in v2.13.0, v2.14.0 and v2.16.0), so `csrc/c10d_mps_dispatch.cpp` registers the seven supported operators out of tree, after comparing each operator's schema with the expected text. The schema text was previously the 2.13.0 text and any other minor series was refused outright. It is now taken from the source of each release (blob hashes of the three `Ops.cpp` files were verified against the GitHub API):
+PyTorch registers no c10d kernels for the MPS dispatch key (`Ops.cpp` has no MPS registration; in v2.13.0, v2.14.0 and v2.16.0), so `csrc/c10d_mps_dispatch.cpp` registers the eight supported operators (the seven of the earlier releases and `_allgather_base_`, behind `all_gather_into_tensor`) out of tree, after comparing each operator's schema with the expected text. The schema text was previously the 2.13.0 text and any other minor series was refused outright. It is now taken from the source of each release (blob hashes of the three `Ops.cpp` files were verified against the GitHub API):
 
 | Series | Schema of `send`, `recv_`, `barrier` | Schema of `broadcast_`, `allreduce_`, `allgather_`, `gather_` |
 |---|---|---|

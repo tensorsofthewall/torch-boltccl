@@ -13,6 +13,10 @@ All notable user-facing changes are recorded here. The format follows Keep a Cha
 - `tools/package_inspect.py` checks the two-module layout: the TCP-only module must not depend on an RDMA library, the native one must, and no RDMA library may be vendored.
 - `setup.py` refuses to build the two cores against prefixes that differ in anything but the native transport (BoltCCL version, C ABI, wire protocol, CUDA support); `tests/test_core_consistency.py` covers it with synthetic prefixes.
 
+### Fixed
+
+- **`all_gather_into_tensor` (and with it `all_gather_object` on PyTorch 2.16) is supported.** PyTorch 2.16 implements `all_gather_object` with `all_gather_into_tensor`, which the backend used to reject, so `all_gather_object` failed there with `NotImplementedError` although it was documented as supported (2.13 and 2.14 implement it with `all_gather`). The operation now runs through the same code as `all_gather` on views of the output tensor (no copy, no new transport path) on CPU, CUDA and MPS; invalid arguments are refused like those of `all_gather`. The MPS shim registers an eighth operator, `_allgather_base_`.
+
 ### Changed
 
 - The wheels bundle BoltCCL 0.9.0 (C ABI 2, wire protocol 4 unchanged; 0.3.x bundled 0.7.1). The minimum BoltCCL for a source build is 0.9.0. The release workflow builds against the `v0.9.0` tag by default.

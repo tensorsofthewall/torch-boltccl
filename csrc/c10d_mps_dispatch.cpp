@@ -96,6 +96,17 @@ std::tuple<std::vector<std::vector<at::Tensor>>, WorkPtr> allgather_mps(
     return {std::move(out), work};
 }
 
+std::tuple<at::Tensor, WorkPtr> allgather_base_mps(
+    at::Tensor output_tensor, at::Tensor input_tensor, const PG &pg, bool async_op, int64_t timeout CONFIG_PARAM)
+{
+    c10d::AllgatherOptions opts;
+    opts.timeout = std::chrono::milliseconds(timeout);
+    opts.asyncOp = async_op;
+    SET_CONFIG(opts);
+    auto work = mps_backend(pg)->_allgather_base(output_tensor, input_tensor, opts);
+    return {output_tensor, work};
+}
+
 WorkPtr gather_mps(
     const std::vector<std::vector<at::Tensor>> &output_tensors, const at::TensorList &input_tensors, const PG &pg, int64_t root_rank, bool async_op,
     int64_t timeout CONFIG_PARAM)
@@ -126,9 +137,9 @@ struct Expected
     const char *schema;
 };
 
-// The schemas of the seven operators. 2.13.0 was taken from what the dispatcher prints (torch._C._dispatch_dump); 2.14.0 and 2.16.0 from the m.def strings of Ops.cpp, whose printed form has
+// The schemas of the eight operators. 2.13.0 was taken from what the dispatcher prints (torch._C._dispatch_dump); 2.14.0 and 2.16.0 from the m.def strings of Ops.cpp, whose printed form has
 // not been compared (the runtime schema comparison below is what protects a series). The text is identical in 2.13.0 and 2.14.0 (verified against
-// torch/csrc/distributed/c10d/Ops.cpp of v2.13.0 and v2.14.0); in 2.16.0 broadcast_, allreduce_, allgather_ and gather_ end in `Dict(str, Any)? config=None`
+// torch/csrc/distributed/c10d/Ops.cpp of v2.13.0 and v2.14.0); in 2.16.0 broadcast_, allreduce_, allgather_, _allgather_base_ and gather_ end in `Dict(str, Any)? config=None`
 // (Ops.cpp of v2.16.0), send, recv_ and barrier are unchanged. Other series are not listed: see kVerifiedSeries.
 #if TORCH_BOLTCCL_C10D_COLLECTIVE_CONFIG
 #define SCHEMA_CONFIG ", Dict(str, Any)? config=None"
@@ -147,6 +158,9 @@ constexpr Expected kExpected[] = {
     {"c10d::allgather_",
      "c10d::allgather_(Tensor[][] output_tensors, Tensor[] input_tensors, __torch__.torch.classes.c10d.ProcessGroup process_group, bool async_op=True, int "
      "timeout=-1" SCHEMA_CONFIG ") -> (Tensor[][], __torch__.torch.classes.c10d.Work)"},
+    {"c10d::_allgather_base_",
+     "c10d::_allgather_base_(Tensor output_tensor, Tensor input_tensor, __torch__.torch.classes.c10d.ProcessGroup process_group, bool async_op=True, int "
+     "timeout=-1" SCHEMA_CONFIG ") -> (Tensor, __torch__.torch.classes.c10d.Work)"},
     {"c10d::gather_",
      "c10d::gather_(Tensor[][] output_tensors, Tensor[] input_tensors, __torch__.torch.classes.c10d.ProcessGroup process_group, int root_rank, bool "
      "async_op=True, int timeout=-1" SCHEMA_CONFIG ") -> __torch__.torch.classes.c10d.Work"},
@@ -155,7 +169,7 @@ constexpr Expected kExpected[] = {
      "__torch__.torch.classes.c10d.Work"},
 };
 
-// The series whose c10d schemas were read from the torch source (the seven operators above) and for which this file has matching kernels. Listing a series
+// The series whose c10d schemas were read from the torch source (the eight operators above) and for which this file has matching kernels. Listing a series
 // says the schemas agree, not that MPS was run on it: only 2.13 has been run (see docs/reference/framework-compatibility.md).
 constexpr int kVerifiedSeries[] = {213, 214, 216};
 
@@ -201,6 +215,7 @@ std::string register_mps_dispatch()
     lib->impl("broadcast_", TORCH_FN(broadcast_mps));
     lib->impl("allreduce_", TORCH_FN(allreduce_mps));
     lib->impl("allgather_", TORCH_FN(allgather_mps));
+    lib->impl("_allgather_base_", TORCH_FN(allgather_base_mps));
     lib->impl("gather_", TORCH_FN(gather_mps));
     lib->impl("barrier", TORCH_FN(barrier_mps));
     g_library = std::move(lib);

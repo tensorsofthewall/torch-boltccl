@@ -9,7 +9,7 @@ import torch
 import torch_boltccl
 
 pytestmark = pytest.mark.skipif(not torch_boltccl.compiled_features()["mps"], reason="the MPS shim is compiled on macOS only")
-OPS = ["send", "recv_", "broadcast_", "allreduce_", "allgather_", "gather_", "barrier"]
+OPS = ["send", "recv_", "broadcast_", "allreduce_", "allgather_", "_allgather_base_", "gather_", "barrier"]
 
 
 def test_kernels_registered_for_mps_after_import():
@@ -19,7 +19,7 @@ def test_kernels_registered_for_mps_after_import():
 
 def test_unsupported_operators_still_have_no_mps_kernel():
     # the shim registers only what the backend supports; everything else keeps failing in the dispatcher
-    for op in ("reduce_", "scatter_", "reduce_scatter_", "_allgather_base_", "alltoall_base_", "allreduce_coalesced_"):
+    for op in ("reduce_", "scatter_", "reduce_scatter_", "alltoall_base_", "allreduce_coalesced_"):
         assert not torch._C._dispatch_has_kernel_for_dispatch_key(f"c10d::{op}", "MPS"), op
 
 

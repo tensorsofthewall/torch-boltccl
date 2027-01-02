@@ -9,7 +9,7 @@ PyTorch 2.13 registers no c10d kernels for the MPS dispatch key, so `dist.all_re
 
 ## Decision
 
-`import torch_tbccl` registers the seven supported operators (`send`, `recv_`, `broadcast_`, `allreduce_`, `allgather_`, `gather_`, `barrier`) for the MPS key out of tree. The registration is gated on the torch version and verified against the operator schemas, and it is skipped if an upstream kernel already exists. An MPS tensor's `data_ptr()` is a Metal object handle plus a byte offset, not a CPU address; the adapter converts it (shared `MTLBuffer` contents plus storage offset, after a device-wide MPS synchronize) into a TBCCL `MetalShared` buffer, or `Host` for reduction types `MetalShared` lacks. libtbccl is unchanged.
+`import torch_tbccl` registers the seven supported operators (`send`, `recv_`, `broadcast_`, `allreduce_`, `allgather_`, `gather_`, `barrier`) for the MPS key out of tree. (0.4.0 added an eighth, `_allgather_base_`, for `all_gather_into_tensor`.) The registration is gated on the torch version and verified against the operator schemas, and it is skipped if an upstream kernel already exists. An MPS tensor's `data_ptr()` is a Metal object handle plus a byte offset, not a CPU address; the adapter converts it (shared `MTLBuffer` contents plus storage offset, after a device-wide MPS synchronize) into a TBCCL `MetalShared` buffer, or `Host` for reduction types `MetalShared` lacks. libtbccl is unchanged.
 
 ## Consequences
 

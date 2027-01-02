@@ -36,7 +36,7 @@ DDP needs `allgather`, `broadcast` and `allreduce`; all three share one ordered 
 
 ## Not provided
 
-Reductions other than `SUM`, `reduce`, `scatter`, `reduce_scatter`, `all_gather_into_tensor`, `all_to_all`, FSDP, and recovery after an abort. See the [supported operations](../reference/supported-operations.md).
+Reductions other than `SUM`, `reduce`, `scatter`, `reduce_scatter`, `all_to_all`, FSDP, and recovery after an abort. See the [supported operations](../reference/supported-operations.md).
 
 ## Where this sits
 

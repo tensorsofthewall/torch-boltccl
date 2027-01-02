@@ -36,6 +36,16 @@ dist.all_gather(outs, mine)
 for r in range(world):
     assert torch.equal(outs[r].cpu(), torch.arange(5, dtype=torch.float32) + 100 * r), (r, outs[r])
 
+# all_gather_into_tensor, rank order, then all_gather_object (PyTorch 2.16 implements it with the former)
+out = to(torch.zeros(world * 5))
+dist.all_gather_into_tensor(out, mine)
+assert torch.equal(out.cpu(), torch.cat([torch.arange(5, dtype=torch.float32) + 100 * r for r in range(world)])), out
+wk = dist.all_gather_into_tensor(to(torch.zeros(world * 5)), mine, async_op=True)
+wk.wait()
+objs = [None] * world
+dist.all_gather_object(objs, {"rank": rank, "pad": "y" * (10 + 300 * rank)})
+assert [o["rank"] for o in objs] == list(range(world)) and [len(o["pad"]) for o in objs] == [10 + 300 * r for r in range(world)], objs
+
 # all_reduce, exact values, several dtypes and sizes
 for dtype in (torch.float32, torch.float64, torch.int32, torch.int64):
     for n in (1, 777, 100000):

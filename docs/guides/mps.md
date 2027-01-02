@@ -4,7 +4,7 @@ On macOS, torch-boltccl lets PyTorch tensors on the `mps` device take part in `t
 
 ## What works
 
-Send/recv, isend/irecv, broadcast, all_gather, two-rank gather, barrier and `SUM` all_reduce on MPS tensors; DDP with an MPS rank next to a CPU or CUDA rank. For reductions, float32, float16, bfloat16, int32, int64, int8 and uint8 are supported; any dtype PyTorch can create on MPS is moved as bytes by send, recv, broadcast and all_gather. PyTorch cannot create float64 or float8 tensors on MPS at all.
+Send/recv, isend/irecv, broadcast, all_gather, all_gather_into_tensor, two-rank gather, barrier and `SUM` all_reduce on MPS tensors; DDP with an MPS rank next to a CPU or CUDA rank. For reductions, float32, float16, bfloat16, int32, int64, int8 and uint8 are supported; any dtype PyTorch can create on MPS is moved as bytes by send, recv, broadcast and all_gather. PyTorch cannot create float64 or float8 tensors on MPS at all.
 
 ## How it works
 

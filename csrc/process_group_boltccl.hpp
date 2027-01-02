@@ -77,6 +77,7 @@ public:
     // Point-to-point (byte-generic, any dense contiguous dtype, exactly one tensor, the single peer rank). `tag` is accepted
     // and ignored: transfers are matched by FIFO order per direction, as vLLM/PyTorch pipeline use requires. Do not
     // interleave P2P with collectives on the same group from different threads (one ordered byte stream underneath).
+    c10::intrusive_ptr<c10d::Work> _allgather_base(at::Tensor &output, at::Tensor &input, const c10d::AllgatherOptions &) override;
     c10::intrusive_ptr<c10d::Work> send(std::vector<at::Tensor> &tensors, int dstRank, int tag) override;
     c10::intrusive_ptr<c10d::Work> recv(std::vector<at::Tensor> &tensors, int srcRank, int tag) override;
 
@@ -85,7 +86,6 @@ public:
     c10::intrusive_ptr<c10d::Work> allreduce_sparse(std::vector<at::Tensor> &, const c10d::AllreduceOptions &) override;
     c10::intrusive_ptr<c10d::Work> allreduce_coalesced(std::vector<at::Tensor> &, const c10d::AllreduceCoalescedOptions &) override;
     c10::intrusive_ptr<c10d::Work> reduce(std::vector<at::Tensor> &, const c10d::ReduceOptions &) override;
-    c10::intrusive_ptr<c10d::Work> _allgather_base(at::Tensor &, at::Tensor &, const c10d::AllgatherOptions &) override;
     c10::intrusive_ptr<c10d::Work> allgather_coalesced(
         std::vector<std::vector<at::Tensor>> &, std::vector<at::Tensor> &, const c10d::AllgatherOptions &) override;
     c10::intrusive_ptr<c10d::Work> allgather_into_tensor_coalesced(
@@ -111,6 +111,7 @@ private:
     // contract for a rejected collective). Refusals every rank makes alike (an operation the backend does not implement, a one-rank group) are not
     // rank-local and do not abort. Never throws; the caller rethrows the original error.
     void reject_collective(const char *op, const char *why) noexcept;
+    c10::intrusive_ptr<c10d::Work> allgather_impl(std::vector<at::Tensor> &outs, const at::Tensor &input, const char *op, c10d::OpType op_type);
     c10::intrusive_ptr<c10d::Work> p2p(std::vector<at::Tensor> &tensors, int peer, bool is_send);
     c10::intrusive_ptr<c10d::Work> finish(std::shared_ptr<WorkState> state, c10d::OpType op);
 

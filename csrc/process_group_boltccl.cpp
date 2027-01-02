@@ -259,6 +259,54 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather(
     std::vector<at::Tensor> &inputTensors,
     const c10d::AllgatherOptions &)
 {
+    try
+    {
+        TORCH_CHECK_VALUE(
+            inputTensors.size() == 1 && outputTensors.size() == 1,
+            "torch-boltccl: invalid argument: allgather takes one input tensor and one output list (got ",
+            inputTensors.size(), " inputs, ", outputTensors.size(), " output lists)");
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("allgather", e.what());
+        throw;
+    }
+    return allgather_impl(outputTensors[0], inputTensors[0], "allgather", c10d::OpType::ALLGATHER);
+}
+
+// all_gather_into_tensor: one contiguous output of world_size equal blocks, in rank order. The blocks are storage views of the output (no copy, no new transport
+// path), so the result is byte for byte what allgather() writes into a list of tensors; the Work keeps the views, hence the output's storage, alive until completion.
+c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::_allgather_base(at::Tensor &output, at::Tensor &input, const c10d::AllgatherOptions &)
+{
+    std::vector<at::Tensor> blocks;
+    try
+    {
+        TORCH_CHECK_VALUE(output.defined() && input.defined(), "torch-boltccl: invalid argument: all_gather_into_tensor needs a defined input and output");
+        TORCH_CHECK_VALUE(
+            output.scalar_type() == input.scalar_type() && output.device() == input.device(),
+            "torch-boltccl: invalid argument: all_gather_into_tensor output must match the input's dtype and device");
+        TORCH_CHECK_VALUE(
+            output.is_contiguous() && input.is_contiguous(),
+            "torch-boltccl: invalid argument: all_gather_into_tensor needs contiguous input and output tensors (no implicit copy is made)");
+        TORCH_CHECK_VALUE(
+            output.numel() == input.numel() * getSize(),
+            "torch-boltccl: invalid argument: all_gather_into_tensor output must hold world_size (", getSize(), ") blocks of the input's ", input.numel(),
+            " elements (got ", output.numel(), ")");
+        const at::Tensor flat = output.view(-1);
+        const std::int64_t n = input.numel();
+        for (int r = 0; r < getSize(); ++r) blocks.push_back(flat.narrow(0, static_cast<std::int64_t>(r) * n, n));
+    }
+    catch (const std::exception &e)
+    {
+        reject_collective("all_gather_into_tensor", e.what());
+        throw;
+    }
+    return allgather_impl(blocks, input, "all_gather_into_tensor", c10d::OpType::_ALLGATHER_BASE);
+}
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather_impl(
+    std::vector<at::Tensor> &outs, const at::Tensor &input, const char *op, c10d::OpType op_type)
+{
     reap();
     const auto entry_ns = trace_enabled() ? trace_now_ns() : 0;
     BoltcclBuffer in_buf;
@@ -266,41 +314,31 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather(
     try
     {
         TORCH_CHECK_VALUE(
-            inputTensors.size() == 1 && outputTensors.size() == 1,
-            "torch-boltccl: invalid argument: allgather takes one input tensor and one output list (got ",
-            inputTensors.size(), " inputs, ", outputTensors.size(), " output lists)");
-        const auto &in = inputTensors[0];
-        const auto &os = outputTensors[0];
-        TORCH_CHECK_VALUE(
-            static_cast<int>(os.size()) == getSize(),
-            "torch-boltccl: invalid argument: allgather output list must have world_size (", getSize(), ") tensors (got ",
-            os.size(), ")");
-
-        in_buf = to_boltccl_buffer(in, true);
-        for (const auto &o : os)
+            static_cast<int>(outs.size()) == getSize(),
+            "torch-boltccl: invalid argument: ", op, " output list must have world_size (", getSize(), ") tensors (got ", outs.size(), ")");
+        in_buf = to_boltccl_buffer(input, true);
+        for (const auto &o : outs)
         {
             const auto b = to_boltccl_buffer(o, true);
             TORCH_CHECK_VALUE(
-                o.scalar_type() == in.scalar_type() && o.numel() == in.numel() && o.device() == in.device(),
-                "torch-boltccl: invalid argument: allgather outputs must match the input's dtype, numel and device");
+                o.scalar_type() == input.scalar_type() && o.numel() == input.numel() && o.device() == input.device(),
+                "torch-boltccl: invalid argument: ", op, " outputs must match the input's dtype, numel and device");
             views.push_back(b.view);
         }
     }
     catch (const std::exception &e)
     {
-        reject_collective("allgather", e.what());
+        reject_collective(op, e.what());
         throw;
     }
-    const auto &input = inputTensors[0];
-    auto &outs = outputTensors[0];
 
     auto state = std::make_shared<WorkState>();
     state->tensors = outs;
     state->retained = {input};
-    state->op_name = "allgather";
-    state->trace = begin_trace("allgather", input, entry_ns);
+    state->op_name = op;
+    state->trace = begin_trace(op, input, entry_ns);
     state->future = c10::make_intrusive<c10::ivalue::Future>(c10::ListType::create(c10::TensorType::get()));
-    if (in_buf.view.bytes == 0 && getSize() == 1) return finish(state, c10d::OpType::ALLGATHER);
+    if (in_buf.view.bytes == 0 && getSize() == 1) return finish(state, op_type);
 
     std::lock_guard<std::mutex> lock(mutex_);
     require_peers(state->op_name.c_str());
@@ -313,10 +351,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather(
     }
     catch (const std::runtime_error &e)
     {
-        throw_boltccl_error("allgather", e.what());
+        throw_boltccl_error(op, e.what());
     }
     completion_->enqueue(state);
-    return c10::make_intrusive<WorkBOLTCCL>(getRank(), c10d::OpType::ALLGATHER, state);
+    return c10::make_intrusive<WorkBOLTCCL>(getRank(), op_type, state);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::gather(
@@ -391,7 +429,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::barrier(const c10d::BarrierO
 #define BOLTCCL_UNSUPPORTED(name)                                                                                                     \
     TORCH_CHECK_NOT_IMPLEMENTED(                                                                                                    \
         false, "torch-boltccl: unsupported operation: ", name, " is not implemented by the boltccl backend (rank ", getRank(),          \
-        "); supported: all_reduce (SUM), broadcast, all_gather, gather (2 ranks), barrier, send/recv")
+        "); supported: all_reduce (SUM), broadcast, all_gather, all_gather_into_tensor, gather (2 ranks), barrier, send/recv")
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allreduce_sparse(std::vector<at::Tensor> &, const c10d::AllreduceOptions &)
 {
@@ -404,10 +442,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allreduce_coalesced(std::vec
 c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::reduce(std::vector<at::Tensor> &, const c10d::ReduceOptions &)
 {
     BOLTCCL_UNSUPPORTED("reduce");
-}
-c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::_allgather_base(at::Tensor &, at::Tensor &, const c10d::AllgatherOptions &)
-{
-    BOLTCCL_UNSUPPORTED("all_gather_into_tensor");
 }
 c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather_coalesced(
     std::vector<std::vector<at::Tensor>> &, std::vector<at::Tensor> &, const c10d::AllgatherOptions &)

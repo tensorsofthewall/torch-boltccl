@@ -22,9 +22,19 @@ def run(run_two_ranks, mode, cuda_ranks=""):
 
 
 @pytest.mark.parametrize("cuda_ranks", LAYOUTS)
-@pytest.mark.parametrize("mode", ["broadcast", "all_gather", "mixed_order"])
+@pytest.mark.parametrize("mode", ["broadcast", "all_gather", "all_gather_into_tensor", "mixed_order"])
 def test_collectives(run_two_ranks, mode, cuda_ranks):
     run(run_two_ranks, mode, cuda_ranks)
+
+
+@pytest.mark.parametrize("case", ["numel", "dtype", "noncontig_output", "noncontig_input"])
+def test_all_gather_into_tensor_invalid_input(run_two_ranks, case):
+    run(run_two_ranks, f"into_tensor_bad_{case}")
+
+
+@pytest.mark.parametrize("cuda_ranks", LAYOUTS[1:2])
+def test_all_gather_into_tensor_invalid_input_cuda(run_two_ranks, cuda_ranks):
+    run(run_two_ranks, "into_tensor_bad_dtype", cuda_ranks)
 
 
 def test_argument_errors(run_two_ranks):

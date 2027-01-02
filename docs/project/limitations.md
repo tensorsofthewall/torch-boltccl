@@ -7,7 +7,7 @@ The same categories are used in the other BoltCCL projects' limitation pages. Co
 | Limitation | Detail |
 |---|---|
 | Reductions | `SUM` only. No `PRODUCT`, `MIN`, `MAX`, `AVG` |
-| Operations | no `reduce`, `scatter`, `reduce_scatter`, `all_gather_into_tensor`, `all_to_all`, `scatter_object_list`; `gather` only for two-rank groups |
+| Operations | no `reduce`, `scatter`, `reduce_scatter`, `all_to_all`, `scatter_object_list`; `gather` only for two-rank groups |
 | Float16 / BFloat16 reductions | world size 2 only |
 | Non-contiguous or sparse tensors | rejected; the adapter never makes a hidden copy |
 | Recovery | none. After an abort or a peer failure the process group must be destroyed and recreated; retrying over the same store is not supported |
