@@ -111,7 +111,8 @@ private:
     // contract for a rejected collective). Refusals every rank makes alike (an operation the backend does not implement, a one-rank group) are not
     // rank-local and do not abort. Never throws; the caller rethrows the original error.
     void reject_collective(const char *op, const char *why) noexcept;
-    c10::intrusive_ptr<c10d::Work> allgather_impl(std::vector<at::Tensor> &outs, const at::Tensor &input, const char *op, c10d::OpType op_type);
+    c10::intrusive_ptr<c10d::Work> allgather_impl(
+        std::vector<at::Tensor> &outs, std::vector<at::Tensor> result, const at::Tensor &input, const char *op, c10d::OpType op_type);
     c10::intrusive_ptr<c10d::Work> p2p(std::vector<at::Tensor> &tensors, int peer, bool is_send);
     c10::intrusive_ptr<c10d::Work> finish(std::shared_ptr<WorkState> state, c10d::OpType op);
 

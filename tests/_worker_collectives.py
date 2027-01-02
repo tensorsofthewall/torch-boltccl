@@ -90,6 +90,16 @@ elif mode == "all_gather_into_tensor":
     w.wait()
     fut.wait()
     assert torch.equal(out3.cpu(), torch.cat([pattern(torch.float32, 4096, 0), pattern(torch.float32, 4096, 1)]))
+    # the Work's result and the Future's value are the output tensor itself (not its per-rank blocks)
+    res = w.result()
+    assert len(res) == 1 and res[0].shape == out3.shape and res[0].data_ptr() == out3.data_ptr(), [tuple(r.shape) for r in res]
+    val = fut.value()
+    assert len(val) == 1 and val[0].data_ptr() == out3.data_ptr()
+    # the list form keeps its list: one tensor per rank
+    outl = [torch.zeros(64, device=dev) for _ in range(2)]
+    wl = dist.all_gather(outl, to_dev(pattern(torch.float32, 64, rank)), async_op=True)
+    wl.wait()
+    assert len(wl.result()) == 2 and wl.result()[1].data_ptr() == outl[1].data_ptr()
     # two in flight at once complete in submission order
     o_a, o_b = torch.zeros(2 * 1000, device=dev), torch.zeros(2 * 1000, device=dev)
     wa = dist.all_gather_into_tensor(o_a, to_dev(pattern(torch.float32, 1000, rank)), async_op=True)

@@ -271,7 +271,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather(
         reject_collective("allgather", e.what());
         throw;
     }
-    return allgather_impl(outputTensors[0], inputTensors[0], "allgather", c10d::OpType::ALLGATHER);
+    return allgather_impl(outputTensors[0], outputTensors[0], inputTensors[0], "allgather", c10d::OpType::ALLGATHER);
 }
 
 // all_gather_into_tensor: one contiguous output of world_size equal blocks, in rank order. The blocks are storage views of the output (no copy, no new transport
@@ -301,11 +301,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::_allgather_base(at::Tensor &
         reject_collective("all_gather_into_tensor", e.what());
         throw;
     }
-    return allgather_impl(blocks, input, "all_gather_into_tensor", c10d::OpType::_ALLGATHER_BASE);
+    // Work::result() and the Future yield the output tensor itself (PyTorch's contract for the tensor form), not its blocks.
+    return allgather_impl(blocks, std::vector<at::Tensor>{output}, input, "all_gather_into_tensor", c10d::OpType::_ALLGATHER_BASE);
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather_impl(
-    std::vector<at::Tensor> &outs, const at::Tensor &input, const char *op, c10d::OpType op_type)
+    std::vector<at::Tensor> &outs, std::vector<at::Tensor> result, const at::Tensor &input, const char *op, c10d::OpType op_type)
 {
     reap();
     const auto entry_ns = trace_enabled() ? trace_now_ns() : 0;
@@ -333,8 +334,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupBOLTCCL::allgather_impl(
     }
 
     auto state = std::make_shared<WorkState>();
-    state->tensors = outs;
+    state->tensors = std::move(result);
     state->retained = {input};
+    state->retained.insert(state->retained.end(), outs.begin(), outs.end());   // the blocks (views) stay alive until the completion is reaped
     state->op_name = op;
     state->trace = begin_trace(op, input, entry_ns);
     state->future = c10::make_intrusive<c10::ivalue::Future>(c10::ListType::create(c10::TensorType::get()));
