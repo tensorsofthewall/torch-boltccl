@@ -96,8 +96,9 @@ std::tuple<std::vector<std::vector<at::Tensor>>, WorkPtr> allgather_mps(
     return {std::move(out), work};
 }
 
+// The CPU kernel takes both tensors by non-const reference; the dispatcher compares the C++ signatures of all kernels of an operator, so this one must too.
 std::tuple<at::Tensor, WorkPtr> allgather_base_mps(
-    at::Tensor output_tensor, at::Tensor input_tensor, const PG &pg, bool async_op, int64_t timeout CONFIG_PARAM)
+    at::Tensor &output_tensor, at::Tensor &input_tensor, const PG &pg, bool async_op, int64_t timeout CONFIG_PARAM)
 {
     c10d::AllgatherOptions opts;
     opts.timeout = std::chrono::milliseconds(timeout);
