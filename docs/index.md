@@ -12,12 +12,13 @@ torch-boltccl is a PyTorch `torch.distributed` backend named `"boltccl"`. It let
 **Release.** The current release is 0.4.0 (validated with PyTorch 2.13.0; 2.14 and 2.16 source-compatible, CPython 3.13, BoltCCL C ABI 2 / wire protocol 4), whose wheels bundle BoltCCL 0.9.0. It is experimental.
 ```
 
-<nav class="tb-eco" aria-label="BoltCCL ecosystem: the four documentation sites">
+<nav class="tb-eco" aria-label="BoltCCL ecosystem: the five documentation sites">
 <ul>
 <li class="tb-boltccl"><a href="https://boltccl.tensorsofthewall.com/en/latest/"><span class="tb-eco-name">boltccl</span><span class="tb-eco-role">native runtime</span></a></li>
 <li class="tb-torch" aria-current="page"><span><span class="tb-eco-name">torch-boltccl</span><span class="tb-eco-role">PyTorch backend</span><span class="tb-eco-here">This site</span></span></li>
 <li class="tb-vllm"><a href="https://boltccl.tensorsofthewall.com/projects/vllm/en/latest/"><span class="tb-eco-name">vllm-boltccl</span><span class="tb-eco-role">vLLM integration</span></a></li>
 <li class="tb-exo"><a href="https://boltccl.tensorsofthewall.com/projects/exo/en/latest/"><span class="tb-eco-name">exo-boltccl</span><span class="tb-eco-role">exo integration</span></a></li>
+<li class="tb-rdma"><a href="https://boltccl.tensorsofthewall.com/projects/rdma/en/latest/"><span class="tb-eco-name">thunderbolt-rdma</span><span class="tb-eco-role">Linux driver</span></a></li>
 </ul>
 </nav>
 
